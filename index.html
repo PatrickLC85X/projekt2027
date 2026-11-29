@@ -52,6 +52,7 @@
   .bar-track { flex:1; background:#e2e8f0; height:10px; border-radius:5px; overflow:hidden; }
   .bar-val { height:100%; background:var(--primary); }
 .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}.cd{border:1px solid var(--border);background:#fff;border-radius:8px;padding:9px 0;font-size:.8rem;text-align:center;cursor:pointer}.cd.we{background:#f1f5f9}.cd.free{background:#fef3c7}.cd.sick{background:#fecaca}.cd.has{border-color:var(--accent);font-weight:700}.cd.today{outline:2px solid var(--primary)}.mot{font-size:.82rem;line-height:1.4;margin:7px 0}summary{cursor:pointer}details.card summary{list-style:none}
+.toast{position:fixed;left:12px;right:12px;bottom:92px;max-width:516px;margin:0 auto;background:#1e293b;color:#fff;padding:12px 14px;border-radius:14px;font-size:.85rem;line-height:1.35;z-index:150;opacity:0;transform:translateY(10px);transition:opacity .25s,transform .25s;pointer-events:none}.toast.show{opacity:1;transform:none}#fx{position:fixed;inset:0;pointer-events:none;z-index:200}.quote{font-size:1.05rem;line-height:1.45;font-weight:600;margin:10px 0 16px}
 </style>
 </head>
 <body>
@@ -77,6 +78,7 @@
 </nav>
 <div class="modal" id="modal"><div class="modal-box" id="modalContent"></div></div>
 <script src="data.js"></script>
+<script src="quotes.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
