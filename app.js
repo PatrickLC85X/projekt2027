@@ -38,7 +38,7 @@ function coachHtml(a) {
     const miss = CATS.map(c => ({ c, n: cnt(adv.evalYm, c.id), e: Math.ceil(eff[c.id] * day / daysInMonth) })).filter(x => x.n < x.e);
     h += miss.length ? miss.map(x => `<span class="badge b-warn" style="margin:2px">${x.c.icon} ${x.c.name} ${x.n}/${x.e}</span>`).join('') : '<span class="badge b-ok">Alles im Plan 👍</span>';
   }
-  if (Date.now() - state.lastBackup > 14 * 86400000) h += `<div style="font-size:.78rem;color:#92400e;margin-top:6px">💾 Letztes Backup älter als 14 Tage – siehe Tab „Ziele".</div>`;
+  if (Date.now() - state.lastBackup > 14 * 86400000) h += `<div style="font-size:.78rem;color:var(--warn);margin-top:6px">💾 Letztes Backup älter als 14 Tage – siehe Tab „Ziele".</div>`;
   return h + '</div>';
 }
 
@@ -108,7 +108,6 @@ let histOpen = '';
 fix();
 const canEditGoals = ym => { const t = getBerlinDate(); return ym > t.ym || (ym === t.ym && Number(t.ds.slice(8)) <= 3); };
 const rw = (ym, k) => (state.rew[ym] || {})[k] || { text: '', got: false };
-function setRew(ym, k, text) { state.rew[ym] = state.rew[ym] || {}; state.rew[ym][k] = { ...rw(ym, k), text }; save(); }
 function claim(ym, k) { state.rew[ym] = state.rew[ym] || {}; state.rew[ym][k] = { ...rw(ym, k), got: !rw(ym, k).got }; save(); }
 function unlocked(ym, k) {
   if (k === 'total') return monthStats(ym).all;
@@ -233,7 +232,7 @@ function makeReport(ym) {
 }
 function checkReports() {
   const cut = getBerlinDate(-1).ym; let ch = false;
-  allMonths().forEach(ym => { if (ym >= '2026-12' && ym < cut && !state.reports[ym]) { makeReport(ym); ch = true; } });
+  allMonths().forEach(ym => { if (ym >= '2026-12' && ym < cut && !state.reports[ym]) { makeReport(ym); returnRewards(ym); ch = true; } });
   if (ch) localStorage.setItem(KEY, JSON.stringify(state));
 }
 function vHist() {
@@ -262,7 +261,7 @@ function fix() {
   state.lastBackup = state.lastBackup || Date.now();
   if (!state.cats) state.cats = DEFCATS.map(c => ({ ...c }));
   state.customDur = state.customDur || {}; state.customBudget = state.customBudget || {};
-  state.prio = state.prio || {}; state.lastQ = state.lastQ || {};
+  state.prio = state.prio || {}; state.lastQ = state.lastQ || {}; state.wish = state.wish || [];
   state.budget = Object.assign({ wdN: 120, wdM: 60, weN: 240, weM: 120 }, state.budget || {});
   state.logs.forEach(l => {
     if (l.m === undefined) { const c = state.cats.find(x => x.id === l.cat); l.m = !c ? 0 : c.kind === 'pc' ? (c.pcMin || 0) : (getMonthConfig(l.date.slice(0, 7), state).d[l.cat] || 30); }
@@ -296,7 +295,7 @@ function loadInfo(ym) {
   const g = getEffectiveTargets(ym, state), cfg = getMonthConfig(ym, state), B = getBudget(ym), [y, m] = ym.split('-').map(Number); let need = 0, cap = 0;
   for (const c of state.cats) if (active(c, ym)) need += g.eff[c.id] * (c.kind === 'pc' ? (c.pcMin || 0) : (cfg.d[c.id] || 0));
   for (let d = 1; d <= g.daysInMonth; d++) { const s = `${ym}-${pad(d)}`; if (state.dayStatus[s] === 'sick') continue; const w = new Date(y, m - 1, d).getDay(); cap += (w === 0 || w === 6 || state.freeDays[s]) ? B.weN : B.wdN; }
-  const col = need > cap ? '#b91c1c' : need > cap * 0.85 ? '#b45309' : '#166534';
+  const col = need > cap ? 'var(--bad)' : need > cap * 0.85 ? 'var(--mid)' : 'var(--good)';
   return `<div style="font-size:.82rem;margin:6px 0;color:${col}"><b>⏱ Bedarf ${(need / 60).toFixed(0)} Std.</b> · Kapazität ${(cap / 60).toFixed(0)} Std. (ohne Film)${need > cap ? ' – der Plan passt nicht in deine Zeit!' : ''}</div>`;
 }
 
@@ -334,17 +333,18 @@ function archCat(id) { const c = state.cats.find(x => x.id === id), cur = getBer
 function unarch(id) { delete state.cats.find(x => x.id === id).to; save(); }
 function vGoals() {
   const ym = selMonth, cfg = getMonthConfig(ym, state), ed = canEd(), dis = ed ? '' : 'disabled', B = getBudget(ym), cur = getBerlinDate().ym;
-  const ri = (k, ph) => `<input placeholder="🎁 ${ph}" value="${esc(rw(ym, k).text)}" onchange="setRew('${ym}','${k}',this.value)" style="margin-bottom:12px">`;
+  const ri = (k, ph) => rewInput(ym, k, ph);
   const bi = (k, l) => `<div class="row" style="margin-bottom:4px"><span>${l}</span><span style="width:30%"><input type="number" min="0" ${dis} value="${B[k]}" onchange="setB('${k}',this.value)"></span></div>`;
   const opt = (arr, d) => arr.map(x => `<option ${x === d ? 'selected' : ''}>${x}</option>`).join('');
   return `<datalist id="durs">${[10, 15, 20, 25, 30, 45, 60, 90, 120, 180, 240, 300, 360].map(x => `<option value="${x}">`).join('')}</datalist>
-    <div class="card">${monthSel(ym, 'setSel')}<div style="font-size:.76rem;color:var(--muted);margin:8px 0">${ed ? 'Ziele, Dauer und Zeitbudget sind bis zum 3. des Monats änderbar.' : '🔒 Gesperrt (nach dem 3. oder vergangener Monat). Belohnungen kannst du weiter ändern.'}</div>${loadInfo(ym)}
+    <div class="card">${monthSel(ym, 'setSel')}<div style="font-size:.76rem;color:var(--muted);margin:8px 0">${goalsHint(ym)}</div>${loadInfo(ym)}
     ${prioCard(ym)}<b>⏱ Zeitbudget (Min. pro Tag)</b><div style="height:6px"></div>${bi('wdN', 'Werktag normal')}${bi('wdM', 'Werktag Minimum (Serie)')}${bi('weN', 'Wochenende normal')}${bi('weM', 'Wochenende Minimum (Serie)')}
     <div class="row" style="margin-top:12px"><b>⚖️ Zielgewicht (kg)</b><span style="width:35%"><input type="number" step="0.1" ${dis} value="${cfg.w}" onchange="setMW(this.value)"></span></div>${ri('weight', 'Belohnung Zielgewicht')}
     <div style="font-size:.74rem;color:var(--muted);margin-bottom:6px">Pro Kategorie: Anzahl · Minuten pro Einheit</div>
     ${CATS.map(c => `<div class="row" style="margin-bottom:4px"><span>${c.icon} ${esc(c.name)}</span><span style="display:flex;gap:6px;width:50%"><input type="number" min="0" ${dis} value="${cfg.t[c.id]}" onchange="setT('${c.id}',this.value)">${c.kind === 'min' ? `<input type="number" list="durs" min="1" ${dis} value="${cfg.d[c.id]}" onchange="setD('${c.id}',this.value)">` : `<span style="width:100%;font-size:.72rem;color:var(--muted);align-self:center">Stück</span>`}</span></div>${ri(c.id, 'Belohnung ' + esc(c.name))}`).join('')}
     <b>🏆 Gesamtbelohnung (alles geschafft)</b><div style="height:6px"></div>${ri('total', 'Große Belohnung')}
     ${ed ? '<button class="btn btn-sec" onclick="resetMonth()">Auf Plan zurücksetzen</button>' : ''}</div>
+    ${wishCard()}
     <div class="card"><b>🧩 Kategorien</b><div style="font-size:.74rem;color:var(--muted);margin:4px 0 8px">Neue Kategorien starten im Folgemonat, archivierte laufen bis Monatsende. Alte Einträge bleiben erhalten.</div>
     ${state.cats.filter(c => !c.to || c.to >= cur).map(c => `<div class="row" style="margin-bottom:6px"><span>${c.icon} ${esc(c.name)}${c.from > cur ? ' <span class="badge b-warn">ab ' + lbl(c.from) + '</span>' : ''}${c.to ? ' <span class="badge b-warn">endet ' + lbl(c.to) + '</span>' : ''}</span>${c.to ? `<button class="btn btn-sec" style="width:110px" onclick="unarch('${c.id}')">Behalten</button>` : `<button class="btn btn-sec" style="width:110px" onclick="archCat('${c.id}')">Archivieren</button>`}</div>`).join('')}
     <div style="margin-top:10px"><b>Neue Kategorie</b></div>
@@ -428,7 +428,7 @@ function prioCard(ym) {
   const el = state.cats.filter(c => active(c, ym) && !isWrite(c) && !isFilm(c)), nm = id => { const c = state.cats.find(x => x.id === id); return c ? c.icon + ' ' + esc(c.name) : id; };
   const sel = i => `<select ${ed ? '' : 'disabled'} onchange="setPrio('${ym}',${i},this.value)" style="margin-bottom:6px"><option value="">– Prio ${i + 1} wählen –</option>${el.map(c => `<option value="${c.id}" ${p.mine[i] === c.id ? 'selected' : ''} ${(p.app.includes(c.id) || p.mine[1 - i] === c.id) ? 'disabled' : ''}>${c.icon} ${esc(c.name)}</option>`).join('')}</select>`;
   const appTxt = ym > cur ? 'wählt die App am 1. des Monats' : p.app.length ? p.appInfo.map(x => `${nm(x.id)} (Vormonat ${x.pct} %)`).join(' · ') : (prevYm(ym) < '2026-12' ? 'keine – im ersten Monat gibt es keinen Vormonat' : 'keine passende Kategorie');
-  return `<div class="card" style="background:#f8fafc"><b>⭐ Prios (zählen doppelt)</b><div style="font-size:.74rem;color:var(--muted);margin:4px 0 8px">Schreiben und Korrektur sind immer Prio. Dazu wählst du 2 (bis zum 3.), die App wählt 2 nach deinem schwächsten Vormonat.</div>${sel(0)}${sel(1)}<div style="font-size:.8rem;margin-top:4px">🤖 App-Prios: ${appTxt}</div></div>`;
+  return `<div class="card" style="background:var(--soft)"><b>⭐ Prios (zählen doppelt)</b><div style="font-size:.74rem;color:var(--muted);margin:4px 0 8px">Schreiben und Korrektur sind immer Prio. Dazu wählst du 2 (bis zum 3.), die App wählt 2 nach deinem schwächsten Vormonat.</div>${sel(0)}${sel(1)}<div style="font-size:.8rem;margin-top:4px">🤖 App-Prios: ${appTxt}</div></div>`;
 }
 
 /* ---- Punkte ---- */
@@ -607,7 +607,7 @@ function writeStats() {
 /* ---- Heute ---- */
 function vToday() {
   const a = activeDate(), { eff } = getEffectiveTargets(a.ym, state), cfg = getMonthConfig(a.ym, state);
-  let h = reportBanner() + planCard(a) + motivHtml(a) + rankCard() + coachHtml(a) + `<div class="card"><div class="row" style="margin:0"><b>⚖️ Gewicht (kg)</b><span style="width:42%"><input type="number" step="0.1" inputmode="decimal" placeholder="z. B. 102.4" value="${state.weights[a.ds] || ''}" onchange="setW(this.value)"></span></div></div><div class="grid">`;
+  let h = reportBanner() + remindCard() + planCard(a) + motivHtml(a) + rankCard() + coachHtml(a) + `<div class="card"><div class="row" style="margin:0"><b>⚖️ Gewicht (kg)</b><span style="width:42%"><input type="number" step="0.1" inputmode="decimal" placeholder="z. B. 102.4" value="${state.weights[a.ds] || ''}" onchange="setW(this.value)"></span></div></div><div class="grid">`;
   for (const c of CATS) {
     const n = cnt(a.ym, c.id), t = eff[c.id], tl = state.logs.filter(l => l.date === a.ds && l.cat === c.id), mins = tl.reduce((s, l) => s + (l.m || 0), 0);
     const done = t > 0 && n >= t, p = t ? Math.min(100, n / t * 100) : 0;
@@ -623,8 +623,99 @@ function vToday() {
 function render() {
   if (!selMonth) selMonth = activeDate().ym;
   const cm = getBerlinDate().ym; ensureApp(cm); if (selMonth <= cm) ensureApp(selMonth);
-  checkReports(); CATS = state.cats.filter(c => active(c, tab === 'today' ? activeDate().ym : selMonth)); renderHeader();
-  $('#app').innerHTML = { today: vToday, book: vBook, goals: vGoals, month: vMonth, year: () => rankDetail() + vYear(), rewards: vRewards, hist: vHist }[tab]();
+  checkReports(); CATS = state.cats.filter(c => active(c, tab === 'today' ? activeDate().ym : selMonth)); renderHeader(); navDot();
+  $('#app').innerHTML = { today: vToday, book: vBook, goals: vGoals, month: vMonth, year: () => etappenKarte() + rankDetail() + vYear(), rewards: vRewards, hist: vHist }[tab]();
+}
+
+
+
+/* ===== Runde 3: Etappenkarte, Wunschliste, Belohnungsfrist, Erinnerung ===== */
+const SZ = { s: 'Klein', m: 'Mittel', l: 'Groß' };
+const canEditRew = ym => { const t = getBerlinDate(); return ym > t.ym || (ym === t.ym && Number(t.ds.slice(8)) <= 10); };
+const rid = () => 'w' + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
+
+function goTab(t, idx, ym) {
+  if (ym) selMonth = ym; tab = t;
+  document.querySelectorAll('nav button').forEach((b, i) => b.classList.toggle('active', i === idx));
+  render(); if (typeof scrollTo === 'function') scrollTo(0, 0);
+}
+
+/* ---- Belohnungen: Frist bis zum 10. ---- */
+function setRew(ym, k, text) {
+  if (!canEditRew(ym)) return; text = String(text || '').trim();
+  const o = rw(ym, k); state.rew[ym] = state.rew[ym] || {};
+  if (!text && o.text) state.wish.push({ id: rid(), text: o.text, size: o.size || (k === 'total' ? 'l' : 's') });
+  state.rew[ym][k] = { ...o, text, size: text === o.text ? o.size : undefined, ret: false }; save();
+}
+function useWish(ym, k, wid) {
+  if (!canEditRew(ym)) return; const i = state.wish.findIndex(w => w.id === wid); if (i < 0) return;
+  const w = state.wish.splice(i, 1)[0], o = rw(ym, k); state.rew[ym] = state.rew[ym] || {};
+  if (o.text) state.wish.push({ id: rid(), text: o.text, size: o.size || 'm' });
+  state.rew[ym][k] = { ...o, text: w.text, size: w.size, ret: false }; save();
+}
+function rewInput(ym, k, ph) {
+  const o = rw(ym, k), ed = canEditRew(ym), order = k === 'total' ? { l: 0, m: 1, s: 2 } : { s: 0, m: 1, l: 2 };
+  const list = (!o.text && ed) ? [...state.wish].sort((a, b) => order[a.size] - order[b.size]).slice(0, 6) : [];
+  const chips = list.length ? `<div class="chips">${list.map(w => `<button class="chip" onclick="useWish('${ym}','${k}','${w.id}')">${esc(w.text)} <small>${w.size.toUpperCase()}</small></button>`).join('')}</div>` : '';
+  return `<input placeholder="🎁 ${ph}" value="${esc(o.text)}" ${ed ? '' : 'disabled'} onchange="setRew('${ym}','${k}',this.value)" style="margin-bottom:${chips ? 6 : 12}px">${chips}`;
+}
+function goalsHint(ym) {
+  const g = canEditGoals(ym), r = canEditRew(ym);
+  return `${g ? 'Ziele, Dauer, Zeitbudget und Prios sind bis zum 3. änderbar.' : '🔒 Ziele gesperrt (nach dem 3.).'} ${r ? 'Belohnungen kannst du bis zum 10. eintragen.' : '🔒 Belohnungen gesperrt (nach dem 10.).'}`;
+}
+
+/* ---- Wunschliste ---- */
+function addWish() {
+  const t = $('#wsText').value.trim(); if (!t) return;
+  state.wish.push({ id: rid(), text: t, size: $('#wsSize').value || 'm' }); save();
+}
+function delWish(id) { state.wish = state.wish.filter(w => w.id !== id); save(); }
+function wishCard() {
+  const by = { l: [], m: [], s: [] }; state.wish.forEach(w => (by[w.size] || by.m).push(w));
+  return `<div class="card"><b>🎁 Wunschliste</b><div style="font-size:.74rem;color:var(--muted);margin:4px 0 8px">Sammle das ganze Jahr Ideen. Unter einem leeren Belohnungsfeld tippst du eine Idee an, dann wandert sie ins Feld. Nicht verdiente Belohnungen kommen am Monatsende hierher zurück. Klein passt zu einer Kategorie, Groß zur Gesamtbelohnung.</div>
+    <div class="row"><input id="wsText" placeholder="z. B. Scream 7 Blu-ray"><select id="wsSize" style="width:110px"><option value="s">Klein</option><option value="m">Mittel</option><option value="l">Groß</option></select></div>
+    <button class="btn" onclick="addWish()">Zur Wunschliste hinzufügen</button>
+    <div style="margin-top:10px">${state.wish.length ? ['l', 'm', 's'].filter(z => by[z].length).map(z => `<div style="font-size:.74rem;color:var(--muted);margin:8px 0 2px">${SZ[z]}</div>${by[z].map(w => `<div class="row" style="margin-bottom:4px;font-size:.86rem"><span>${esc(w.text)}</span><button class="minus-btn" onclick="delWish('${w.id}')">✕</button></div>`).join('')}`).join('') : '<div style="font-size:.8rem;color:var(--muted)">Noch leer – trag deine erste Idee ein.</div>'}</div></div>`;
+}
+function returnRewards(ym) {
+  const r = state.rew[ym]; if (!r) return;
+  for (const k of Object.keys(r)) { const o = r[k]; if (o && o.text && !o.ret && !unlocked(ym, k)) { state.wish.push({ id: rid(), text: o.text, size: o.size || (k === 'total' ? 'l' : 's') }); o.ret = true; } }
+}
+
+/* ---- Erinnerung ---- */
+function rewKeys(ym) { const g = getEffectiveTargets(ym, state); return [...state.cats.filter(c => active(c, ym) && g.eff[c.id] > 0).map(c => c.id), 'weight', 'total']; }
+const rewMissing = ym => rewKeys(ym).filter(k => !rw(ym, k).text);
+function remindInfo() {
+  const t = getBerlinDate(), d = Number(t.ds.slice(8)), out = [];
+  if (d <= 10) { const m = rewMissing(t.ym); if (m.length) out.push({ ym: t.ym, miss: m.length, tot: rewKeys(t.ym).length, left: 11 - d, urgent: d >= 10 ? 2 : d >= 8 ? 1 : 0 }); }
+  if (d >= 25) { const nm = nextYm(), m = rewMissing(nm); if (m.length) out.push({ ym: nm, miss: m.length, tot: rewKeys(nm).length, prep: true, urgent: 0 }); }
+  return out;
+}
+function remindCard() {
+  return remindInfo().map(r => `<div class="card rem rem${r.urgent}" onclick="goTab('goals',2,'${r.ym}')"><b>🎁 Belohnungen für ${lbl(r.ym)}: ${r.miss} von ${r.tot} fehlen</b>
+    <div style="font-size:.8rem;margin-top:3px">${r.prep ? 'Du kannst schon vorbereiten – eintragen geht bis zum 10. des Monats.' : r.left <= 1 ? 'Heute ist der letzte Tag!' : `Noch ${r.left} Tage (bis zum 10.).`} Tippen zum Eintragen.</div></div>`).join('');
+}
+function navDot() { const b = document.querySelectorAll('nav button')[2]; if (b) b.classList.toggle('dotted', remindInfo().length > 0); }
+
+/* ---- Etappenkarte ---- */
+function etappenKarte() {
+  const ms = allMonths().filter(k => k >= '2026-12'), cur = getBerlinDate(), cols = 6, dx = 56, x0 = 32, dy = 74, y0 = 40, rows = Math.ceil(ms.length / cols);
+  const pos = ms.map((ym, i) => { const r = Math.floor(i / cols), c = i % cols; return { ym, r, x: x0 + (r % 2 ? cols - 1 - c : c) * dx, y: y0 + r * dy }; });
+  const W = x0 * 2 + (cols - 1) * dx, H = y0 + (rows - 1) * dy + 44; let done = 0;
+  const road = pos.map(p => `${p.x},${p.y}`).join(' ');
+  const st = pos.map(p => {
+    let cls; const s = monthStats(p.ym);
+    if (p.ym > cur.ym) cls = 'fut'; else if (s.all) { cls = 'done'; done++; } else if (p.ym === cur.ym) cls = 'cur'; else cls = s.pct >= 80 ? 'near' : 'miss';
+    const [y, m] = p.ym.split('-');
+    return `<g class="st st-${cls}" onclick="goTab('month',3,'${p.ym}')">${p.ym === cur.ym ? `<text x="${p.x}" y="${p.y - 23}" class="stm" text-anchor="middle">▼</text>` : ''}<circle cx="${p.x}" cy="${p.y}" r="18"/><text x="${p.x}" y="${p.y - 1}" text-anchor="middle" class="st1">${MN[Number(m) - 1].slice(0, 3)}</text><text x="${p.x}" y="${p.y + 9}" text-anchor="middle" class="st2">${y.slice(2)}</text></g>`;
+  }).join('');
+  const last = pos[pos.length - 1], tx = last.x + (last.r % 2 ? -1 : 1) * dx * .9;
+  const dTo = ds => dBetween(cur.ds, ds), yEnd = Math.min(Math.max(Number(cur.year), 2026), 2029);
+  const info = cur.ds < '2026-12-01' ? `Start in <b>${dTo('2026-12-01')}</b> Tagen (1. Dezember)` : `Noch <b>${Math.max(0, dTo(yEnd + '-12-31'))}</b> Tage bis Ende ${yEnd} · bis zum großen Ziel (31.12.2029): <b>${Math.max(0, dTo('2029-12-31'))}</b>`;
+  return `<div class="card"><div class="row" style="margin-bottom:2px"><b>🗺️ Etappenkarte</b><span style="font-size:.8rem;color:var(--muted)">${done} von ${ms.length} Etappen</span></div>
+    <div style="font-size:.8rem;margin-bottom:6px">${info}</div>
+    <svg class="map" viewBox="0 0 ${W} ${H}" role="img" aria-label="Straße mit ${ms.length} Monats-Etappen"><polyline class="road" points="${road}"/><polyline class="dash" points="${road}"/>${st}<text x="${tx}" y="${last.y + 9}" font-size="26" text-anchor="middle">🏆</text></svg>
+    <div style="font-size:.72rem;color:var(--muted);margin-top:4px">🟡 alle Ziele geschafft · 🟠 ab 80 % · 🔴 darunter · 🔵 aktueller Monat. Tippen öffnet den Monat.</div></div>`;
 }
 
 
