@@ -838,26 +838,23 @@ function goalsHint(ym) {
 }
 
 /* ---- Mehr Zeit durch Urlaubstage: Vorschlag ---- */
+function shiftFor(n) { return n >= 10 ? 4 : n >= 8 ? 3 : n >= 5 ? 2 : n >= 2 ? 1 : 0; }
 function extraSuggestion(ym) {
-  const g = getEffectiveTargets(ym, state), cfg = getMonthConfig(ym, state), B = getBudget(ym); let need = 0, extra = 0, days = 0;
-  for (const c of state.cats) if (active(c, ym)) need += g.eff[c.id] * (c.kind === 'pc' ? (c.pcMin || 0) : (cfg.d[c.id] || 0));
+  const cfg = getMonthConfig(ym, state), g = getEffectiveTargets(ym, state); let days = 0;
   for (let d = 1; d <= g.daysInMonth; d++) {
     const s = `${ym}-${pad(d)}`; if (!state.freeDays[s] || isSick(s) || isOff(s)) continue;
-    const w = new Date(s + 'T12:00:00').getDay(); if (w === 0 || w === 6 || holName(s)) continue;
-    extra += Math.max(0, B.weN - B.wdN); days++;
+    const w = new Date(s + 'T12:00:00').getDay(); if (w === 0 || w === 6 || holName(s)) continue; days++;
   }
-  if (extra < 60 || need <= 0) return null;
-  const pct = Math.max(5, Math.min(30, Math.round(0.6 * extra / need * 100 / 5) * 5)); let budget = 0.6 * extra; const ch = [];
-  const cats = state.cats.filter(c => active(c, ym) && !isFilm(c) && g.eff[c.id] > 0).sort((a, b) => (isWrite(b) - isWrite(a)) || (isPrio(ym, b) - isPrio(ym, a)));
-  for (const c of cats) {
-    const t = cfg.t[c.id], nt = Math.round(t * (1 + pct / 100)), unit = c.kind === 'pc' ? (c.pcMin || 0) : cfg.d[c.id];
-    if (nt <= t || (nt - t) * unit > budget) continue; budget -= (nt - t) * unit; ch.push({ id: c.id, name: c.name, icon: c.icon, from: t, to: nt });
-  }
-  return ch.length ? { extra, days, pct, ch } : null;
+  const k0 = shiftFor(days); if (!k0) return null;
+  const we = state.cats.find(c => c.id === 'w_we' && active(c, ym)), wd = state.cats.find(c => c.id === 'w_day' && active(c, ym)); if (!we) return null;
+  const k = wd ? Math.min(k0, cfg.t.w_day || 0) : k0, ch = [{ id: we.id, name: we.name, icon: we.icon, from: cfg.t.w_we, to: cfg.t.w_we + k0 }];
+  if (wd && k > 0) ch.push({ id: wd.id, name: wd.name, icon: wd.icon, from: cfg.t.w_day, to: cfg.t.w_day - k });
+  if (ch.every(x => x.from === x.to)) return null;
+  return { days, k: k0, ch };
 }
 function extraCard(ym) {
   if (ym < getBerlinDate().ym) return ''; const s = extraSuggestion(ym); if (!s) return '';
-  return `<div class="card" style="background:var(--freebg)"><b>⏱ Mehr Zeit erkannt</b><div style="font-size:.8rem;margin:4px 0 6px">Durch ${s.days} Urlaubstag${s.days > 1 ? 'e' : ''} hast du etwa <b>${(s.extra / 60).toFixed(0)} Std.</b> mehr Zeit als geplant. Vorschlag (ca. +${s.pct} %): ${s.ch.map(x => `${x.icon} ${esc(x.name)} ${x.from}→${x.to}`).join(' · ')}</div><button class="btn" onclick="applyExtra('${ym}')">Vorschlag übernehmen</button></div>`;
+  return `<div class="card" style="background:var(--freebg)"><b>⏱ Mehr Zeit erkannt</b><div style="font-size:.8rem;margin:4px 0 6px">Du hast ${s.days} Urlaubstag${s.days > 1 ? 'e' : ''} an Werktagen. Die zählen wie Wochenende. Vorschlag: ${s.ch.map(x => `${x.icon} ${esc(x.name)} ${x.from}→${x.to}`).join(' · ')}</div><button class="btn" onclick="applyExtra('${ym}')">Vorschlag übernehmen</button></div>`;
 }
 function applyExtra(ym) {
   const s = extraSuggestion(ym); if (!s) return; state.customTargets[ym] = state.customTargets[ym] || {};
