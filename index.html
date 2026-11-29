@@ -53,6 +53,8 @@
   .bar-label { width:95px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .bar-track { flex:1; background:var(--track); height:10px; border-radius:5px; overflow:hidden; }
   .bar-val { height:100%; background:var(--primary); }
+.cd.hol{background:#fde68a;color:#78350f}.cd.vac{background:#bbf7d0;color:#14532d}.cd.off{background:#e9d5ff;color:#581c87}.cd.free{background:var(--freebg)}.leg{display:flex;flex-wrap:wrap;gap:6px 12px;margin-top:10px;font-size:.72rem;color:var(--muted)}.leg i{display:inline-block;width:14px;height:14px;padding:0;margin-right:4px;vertical-align:-3px;cursor:default}.aitext{font-size:.86rem;line-height:1.5;margin:8px 0}.idea{padding:9px 6px;border-bottom:1px solid var(--border);cursor:pointer}
+@media (prefers-color-scheme: dark){.cd.hol{background:#5b4410;color:#fde68a}.cd.vac{background:#14472b;color:#bbf7d0}.cd.off{background:#43246b;color:#e9d5ff}}
 .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}.cd{border:1px solid var(--border);background:var(--card);border-radius:8px;padding:9px 0;font-size:.8rem;text-align:center;cursor:pointer}.cd.we{background:var(--soft)}.cd.free{background:var(--freebg)}.cd.sick{background:var(--sickbg)}.cd.has{border-color:var(--accent);font-weight:700}.cd.today{outline:2px solid var(--primary)}.mot{font-size:.82rem;line-height:1.4;margin:7px 0}summary{cursor:pointer}details.card summary{list-style:none}
 .toast{position:fixed;left:12px;right:12px;bottom:92px;max-width:516px;margin:0 auto;background:#1e293b;color:#fff;padding:12px 14px;border-radius:14px;font-size:.85rem;line-height:1.35;z-index:150;opacity:0;transform:translateY(10px);transition:opacity .25s,transform .25s;pointer-events:none}.toast.show{opacity:1;transform:none}#fx{position:fixed;inset:0;pointer-events:none;z-index:200}.quote{font-size:1.05rem;line-height:1.45;font-weight:600;margin:10px 0 16px}
 
@@ -71,7 +73,7 @@
     <div><h1 id="hdrTitle">Road to Glory</h1><div style="font-size:0.78rem;opacity:0.9;" id="hdrDate"></div></div>
     <div style="display:flex;gap:6px;">
       <button class="pill" id="dayToggle" onclick="toggleDayMode()">Heute</button>
-      <button class="pill" id="freeBtn" onclick="toggleFreeDay()">🏖️ Frei</button>
+      <button class="pill" id="freeBtn" onclick="dayModal()">📅 Tag</button>
     </div>
   </div>
   <div class="banner" id="sprintBanner"></div>

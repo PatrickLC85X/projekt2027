@@ -59,20 +59,20 @@ function importData(inp) {
 function vMonth() {
   const ym = selMonth, [y, m] = ym.split('-').map(Number), g = getEffectiveTargets(ym, state), today = getBerlinDate().ds;
   const hrs = minsOf(ym) / 60;
-  let h = `<div class="card">${monthSel(ym, 'setSel')}<div style="font-size:.82rem;color:var(--muted);margin-top:8px">${monthStats(ym).pct} % erledigt · ${hrs.toFixed(1)} Std. (✍️ ${wminOf(ym)} Std. Schreiben/Korrektur) · ${g.sickDays} Krankheitstage · Ziel ${g.targetWeight} kg${weightOf(ym) ? ` · aktuell ${weightOf(ym).toFixed(1)} kg` : ''}</div></div><div class="card">`;
+  let h = `<div class="card">${monthSel(ym, 'setSel')}<div style="font-size:.82rem;color:var(--muted);margin-top:8px">${monthStats(ym).pct} % erledigt · ${hrs.toFixed(1)} Std. (✍️ ${wminOf(ym)} Std. Schreiben/Korrektur) · ${g.sickDays} Krankheitstage · Frei ${Object.keys(state.offDays).filter(k => k.startsWith(ym)).length}/2 · Urlaub ${Object.keys(state.freeDays).filter(k => k.startsWith(ym) && state.freeDays[k]).length} · Ziel ${g.targetWeight} kg${weightOf(ym) ? ` · aktuell ${weightOf(ym).toFixed(1)} kg` : ''}</div></div><div class="card">`;
   for (const c of CATS) {
     const n = cnt(ym, c.id), t = g.eff[c.id], p = t ? Math.min(100, n / t * 100) : 0;
     h += `<div class="bar-row"><span class="bar-label">${c.icon} ${c.name}</span><div class="bar-track"><div class="bar-val" style="width:${p}%;${n >= t && t ? 'background:var(--accent)' : ''}"></div></div><span>${fmt(n)}/${t}</span></div>`;
   }
-  h += `</div><div class="card"><b>Kalender</b><div style="font-size:.74rem;color:var(--muted);margin:2px 0 8px">Tippen: normal → frei (gelb) → krank (rot) · nur heute/gestern</div><div class="cal">` + ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map(x => `<div style="text-align:center;font-size:.7rem;color:var(--muted)">${x}</div>`).join('');
+  h += `</div><div class="card"><b>Kalender</b><div style="font-size:.74rem;color:var(--muted);margin:2px 0 8px">Tippe einen Tag an, um die Art zu wählen (Urlaub/Frei auch im Voraus, Krank nur heute/gestern, Vergangenes gesperrt)</div><div class="cal">` + ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map(x => `<div style="text-align:center;font-size:.7rem;color:var(--muted)">${x}</div>`).join('');
   const off = (new Date(y, m - 1, 1).getDay() + 6) % 7;
   for (let i = 0; i < off; i++) h += '<div></div>';
   for (let d = 1; d <= g.daysInMonth; d++) {
     const ds = `${ym}-${pad(d)}`, dow = new Date(y, m - 1, d).getDay();
-    const cls = ['cd', state.dayStatus[ds] === 'sick' ? 'sick' : state.freeDays[ds] ? 'free' : (dow === 0 || dow === 6 ? 'we' : ''), state.logs.some(l => l.date === ds) ? 'has' : '', ds === today ? 'today' : ''].join(' ');
-    h += `<div class="${cls}" onclick="cycleDay('${ds}')">${d}</div>`;
+    const ty = dayType(ds), cls = ['cd', ty === 'wd' ? '' : ty, state.logs.some(l => l.date === ds) ? 'has' : '', ds === today ? 'today' : ''].join(' ');
+    h += `<div class="${cls}" onclick="dayModal('${ds}')" title="${esc(dayLabel(ds))}">${d}</div>`;
   }
-  return h + '</div></div>';
+  return h + '</div><div class="leg"><span><i class="cd we"></i>Wochenende</span><span><i class="cd hol"></i>Feiertag</span><span><i class="cd vac"></i>Urlaub</span><span><i class="cd off"></i>Frei</span><span><i class="cd sick"></i>Krank</span></div></div>';
 }
 
 /* Jahr */
@@ -188,7 +188,7 @@ function setMW(v) { if (!canEditGoals(selMonth)) return; const n = parseFloat(St
 function clearTest() {
   if (!confirm('Alle Einträge von November 2026 wirklich löschen?')) return;
   const T = '2026-11'; state.logs = state.logs.filter(l => !l.date.startsWith(T));
-  [state.weights, state.freeDays, state.dayStatus, state.book.entries].forEach(o => Object.keys(o).forEach(k => k.startsWith(T) && delete o[k]));
+  [state.weights, state.freeDays, state.dayStatus, state.offDays, state.book.entries].forEach(o => Object.keys(o).forEach(k => k.startsWith(T) && delete o[k]));
   delete state.rew[T]; delete state.reports[T]; save();
 }
 /* Kalender: nur heute/gestern */
@@ -235,7 +235,7 @@ function checkReports() {
   allMonths().forEach(ym => { if (ym >= '2026-12' && ym < cut && !state.reports[ym]) { makeReport(ym); returnRewards(ym); ch = true; } });
   if (ch) localStorage.setItem(KEY, JSON.stringify(state));
 }
-function vHist() {
+function vHistBase() {
   const ks = Object.keys(state.reports).sort().reverse();
   if (!ks.length) return '<div class="card">Noch keine Monatsberichte. Der Dezember-Bericht erscheint am 2. Januar.</div>';
   return ks.map(k => {
@@ -261,6 +261,7 @@ function fix() {
   state.lastBackup = state.lastBackup || Date.now();
   if (!state.cats) state.cats = DEFCATS.map(c => ({ ...c }));
   state.customDur = state.customDur || {}; state.customBudget = state.customBudget || {};
+  state.offDays = state.offDays || {}; state.ai = Object.assign({ day: {}, week: {}, month: {} }, state.ai || {}); state.aiSkip = state.aiSkip || {};
   state.prio = state.prio || {}; state.lastQ = state.lastQ || {}; state.wish = state.wish || [];
   state.budget = Object.assign({ wdN: 120, wdM: 60, weN: 240, weM: 120 }, state.budget || {});
   state.logs.forEach(l => {
@@ -278,7 +279,6 @@ const minsOn = ds => state.logs.reduce((s, l) => l.date === ds ? s + (l.m || 0) 
 const minsOf = ym => state.logs.reduce((s, l) => l.date.startsWith(ym) ? s + (l.m || 0) : s, 0);
 const wminOf = ym => (state.logs.reduce((s, l) => l.date.startsWith(ym) && (state.cats.find(c => c.id === l.cat) || {}).wtime ? s + (l.m || 0) : s, 0) / 60).toFixed(1);
 const getBudget = ym => ({ ...state.budget, ...(state.customBudget[ym] || {}) });
-const isWE = ds => { const g = new Date(ds + 'T12:00:00').getDay(); return g === 0 || g === 6 || !!state.freeDays[ds]; };
 const dayMin = ds => { const b = getBudget(ds.slice(0, 7)); return isWE(ds) ? b.weM : b.wdM; };
 const dayNorm = ds => { const b = getBudget(ds.slice(0, 7)); return isWE(ds) ? b.weN : b.wdN; };
 function dayHit(ds) { return minsOn(ds) >= dayMin(ds); }
@@ -294,7 +294,7 @@ function monthStats(ym) {
 function loadInfo(ym) {
   const g = getEffectiveTargets(ym, state), cfg = getMonthConfig(ym, state), B = getBudget(ym), [y, m] = ym.split('-').map(Number); let need = 0, cap = 0;
   for (const c of state.cats) if (active(c, ym)) need += g.eff[c.id] * (c.kind === 'pc' ? (c.pcMin || 0) : (cfg.d[c.id] || 0));
-  for (let d = 1; d <= g.daysInMonth; d++) { const s = `${ym}-${pad(d)}`; if (state.dayStatus[s] === 'sick') continue; const w = new Date(y, m - 1, d).getDay(); cap += (w === 0 || w === 6 || state.freeDays[s]) ? B.weN : B.wdN; }
+  for (let d = 1; d <= g.daysInMonth; d++) { const s = `${ym}-${pad(d)}`; if (isSick(s) || isOff(s)) continue; cap += isWE(s) ? B.weN : B.wdN; }
   const col = need > cap ? 'var(--bad)' : need > cap * 0.85 ? 'var(--mid)' : 'var(--good)';
   return `<div style="font-size:.82rem;margin:6px 0;color:${col}"><b>⏱ Bedarf ${(need / 60).toFixed(0)} Std.</b> · Kapazität ${(cap / 60).toFixed(0)} Std. (ohne Film)${need > cap ? ' – der Plan passt nicht in deine Zeit!' : ''}</div>`;
 }
@@ -302,12 +302,12 @@ function loadInfo(ym) {
 /* Heute */
 function renderHeader() {
   const a = activeDate(), [y, m, d] = a.ds.split('-');
-  $('#hdrDate').textContent = `${useYesterday ? 'Gestern' : 'Heute'} · ${d}.${m}.${y}`;
+  $('#hdrDate').textContent = `${useYesterday ? 'Gestern' : 'Heute'} · ${d}.${m}.${y} · ${dayLabel(a.ds)}`;
   $('#dayToggle').textContent = useYesterday ? 'Gestern' : 'Heute';
   $('#dayToggle').classList.toggle('active', useYesterday);
-  $('#freeBtn').classList.toggle('active', !!state.freeDays[a.ds]);
+  { const ty = dayType(a.ds), fb = $('#freeBtn'); fb.textContent = ({ sick: '🤒 Krank', off: '😴 Frei', vac: '🏖️ Urlaub' })[ty] || '📅 Tag'; fb.classList.toggle('active', ['sick', 'off', 'vac'].includes(ty)); }
   const e = getEffectiveTargets(a.ym, state), lw = lastWeight(), s = streaks();
-  $('#sprintBanner').innerHTML = `⏱ Heute <b>${minsOn(a.ds)}</b> Min. · Serie ab ${dayMin(a.ds)} · Richtwert ${dayNorm(a.ds)} · 🔥 Serie <b>${s.cur}</b> (Rekord ${s.best})<br>⚖️ Zielgewicht ${e.targetWeight} kg` +
+  $('#sprintBanner').innerHTML = `⏱ Heute <b>${minsOn(a.ds)}</b> Min. · ${(isSick(a.ds) || isOff(a.ds)) ? 'keine Pflicht, Serie bleibt' : `Serie ab ${dayMin(a.ds)} · Richtwert ${dayNorm(a.ds)}`} · 🔥 Serie <b>${s.cur}</b> (Rekord ${s.best})<br>⚖️ Zielgewicht ${e.targetWeight} kg` +
     (lw ? ` · aktuell ${lw.toFixed(1)} kg (${lw - e.targetWeight > 0 ? '+' : ''}${(lw - e.targetWeight).toFixed(1)})` : '');
 }
 function addLog(cat) {
@@ -332,19 +332,20 @@ function addCat() {
 function archCat(id) { const c = state.cats.find(x => x.id === id), cur = getBerlinDate().ym; if (c.from > cur) state.cats = state.cats.filter(x => x.id !== id); else c.to = cur; save(); }
 function unarch(id) { delete state.cats.find(x => x.id === id).to; save(); }
 function vGoals() {
-  const ym = selMonth, cfg = getMonthConfig(ym, state), ed = canEd(), dis = ed ? '' : 'disabled', B = getBudget(ym), cur = getBerlinDate().ym;
+  const ym = selMonth, cfg = getMonthConfig(ym, state), ed = goalMode(ym) !== 'locked', dis = ed ? '' : 'disabled', B = getBudget(ym), cur = getBerlinDate().ym;
   const ri = (k, ph) => rewInput(ym, k, ph);
   const bi = (k, l) => `<div class="row" style="margin-bottom:4px"><span>${l}</span><span style="width:30%"><input type="number" min="0" ${dis} value="${B[k]}" onchange="setB('${k}',this.value)"></span></div>`;
   const opt = (arr, d) => arr.map(x => `<option ${x === d ? 'selected' : ''}>${x}</option>`).join('');
   return `<datalist id="durs">${[10, 15, 20, 25, 30, 45, 60, 90, 120, 180, 240, 300, 360].map(x => `<option value="${x}">`).join('')}</datalist>
-    <div class="card">${monthSel(ym, 'setSel')}<div style="font-size:.76rem;color:var(--muted);margin:8px 0">${goalsHint(ym)}</div>${loadInfo(ym)}
+    <div class="card">${monthSel(ym, 'setSel')}<div style="font-size:.76rem;color:var(--muted);margin:8px 0">${goalsHint(ym)}</div>${extraCard(ym)}${loadInfo(ym)}
     ${prioCard(ym)}<b>⏱ Zeitbudget (Min. pro Tag)</b><div style="height:6px"></div>${bi('wdN', 'Werktag normal')}${bi('wdM', 'Werktag Minimum (Serie)')}${bi('weN', 'Wochenende normal')}${bi('weM', 'Wochenende Minimum (Serie)')}
     <div class="row" style="margin-top:12px"><b>⚖️ Zielgewicht (kg)</b><span style="width:35%"><input type="number" step="0.1" ${dis} value="${cfg.w}" onchange="setMW(this.value)"></span></div>${ri('weight', 'Belohnung Zielgewicht')}
     <div style="font-size:.74rem;color:var(--muted);margin-bottom:6px">Pro Kategorie: Anzahl · Minuten pro Einheit</div>
     ${CATS.map(c => `<div class="row" style="margin-bottom:4px"><span>${c.icon} ${esc(c.name)}</span><span style="display:flex;gap:6px;width:50%"><input type="number" min="0" ${dis} value="${cfg.t[c.id]}" onchange="setT('${c.id}',this.value)">${c.kind === 'min' ? `<input type="number" list="durs" min="1" ${dis} value="${cfg.d[c.id]}" onchange="setD('${c.id}',this.value)">` : `<span style="width:100%;font-size:.72rem;color:var(--muted);align-self:center">Stück</span>`}</span></div>${ri(c.id, 'Belohnung ' + esc(c.name))}`).join('')}
     <b>🏆 Gesamtbelohnung (alles geschafft)</b><div style="height:6px"></div>${ri('total', 'Große Belohnung')}
-    ${ed ? '<button class="btn btn-sec" onclick="resetMonth()">Auf Plan zurücksetzen</button>' : ''}</div>
+    ${goalMode(ym) === 'full' ? '<button class="btn btn-sec" onclick="resetMonth()">Auf Plan zurücksetzen</button>' : ''}</div>
     ${wishCard()}
+    ${aiSettingsCard()}
     <div class="card"><b>🧩 Kategorien</b><div style="font-size:.74rem;color:var(--muted);margin:4px 0 8px">Neue Kategorien starten im Folgemonat, archivierte laufen bis Monatsende. Alte Einträge bleiben erhalten.</div>
     ${state.cats.filter(c => !c.to || c.to >= cur).map(c => `<div class="row" style="margin-bottom:6px"><span>${c.icon} ${esc(c.name)}${c.from > cur ? ' <span class="badge b-warn">ab ' + lbl(c.from) + '</span>' : ''}${c.to ? ' <span class="badge b-warn">endet ' + lbl(c.to) + '</span>' : ''}</span>${c.to ? `<button class="btn btn-sec" style="width:110px" onclick="unarch('${c.id}')">Behalten</button>` : `<button class="btn btn-sec" style="width:110px" onclick="archCat('${c.id}')">Archivieren</button>`}</div>`).join('')}
     <div style="margin-top:10px"><b>Neue Kategorie</b></div>
@@ -353,7 +354,7 @@ function vGoals() {
     <div class="row"><select id="ncMin">${opt([0, 10, 15, 20, 30, 45, 60], 30)}</select><span style="font-size:.74rem;color:var(--muted);width:100%">Minuten pro Einheit/Stück · Anzahl pro Monat</span></div>
     <button class="btn" onclick="addCat()">Kategorie hinzufügen</button></div>
     <div class="card"><b>💾 Backup</b><div style="font-size:.78rem;color:var(--muted);margin:4px 0 8px">Zuletzt: ${new Date(state.lastBackup).toLocaleDateString('de-DE')}</div>
-    <button class="btn" onclick="exportData()">Exportieren</button><div style="height:8px"></div><input type="file" accept=".json" onchange="importData(this)"></div>
+    <button class="btn" onclick="shareBackup()">Backup teilen / speichern</button><div style="height:8px"></div><button class="btn btn-sec" onclick="exportData()">Als Datei herunterladen</button><div style="height:8px"></div><input type="file" accept=".json" onchange="importData(this)"></div>
     <div class="card"><b>🧹 Testdaten</b><div style="font-size:.78rem;color:var(--muted);margin:4px 0 8px">Löscht alle Einträge aus Nov 2026 (Testmonat).</div><button class="btn btn-sec" onclick="clearTest()">Testdaten löschen</button></div>`;
 }
 
@@ -509,7 +510,7 @@ function setW(v) {
 /* ---- Tagesvorschlag ---- */
 const lDays = () => new Set(state.logs.filter(l => l.m > 0 && l.date >= '2026-12-01').map(l => l.date)).size;
 function catType(c) {
-  if (c.id === 'w_we') return 'we'; if (c.id === 'w_day') return 'wd'; if (c.dtype) return c.dtype;
+  if (c.id === 'w_we') return 'we'; if (c.id === 'w_day' || c.id === 'w_short') return 'wd'; if (c.id === 'corr') return 'any'; if (c.dtype) return c.dtype;
   if (lDays() >= 10) {
     const L = state.logs.filter(l => l.cat === c.id && l.date >= '2026-12-01');
     if (L.length >= 6) { const we = L.filter(l => isWE(l.date)).length / L.length; if (we > .75) return 'we'; if (we < .15) return 'wd'; }
@@ -517,13 +518,14 @@ function catType(c) {
   return 'any';
 }
 function dayPlan(ds) {
+  if (isSick(ds) || isOff(ds)) return { plan: [], extra: [], sum: 0, norm: 0, min: 0, off: true };
   const ym = ds.slice(0, 7), cfg = getMonthConfig(ym, state), g = getEffectiveTargets(ym, state), dn = Number(ds.slice(8)), days = [], items = [];
-  for (let d = 1; d <= g.daysInMonth; d++) { const s = `${ym}-${pad(d)}`; if (state.dayStatus[s] === 'sick') continue; days.push({ d, s, we: isWE(s), cap: dayNorm(s) }); }
+  for (let d = 1; d <= g.daysInMonth; d++) { const s = `${ym}-${pad(d)}`; if (isSick(s) || isOff(s)) continue; days.push({ d, s, we: isWE(s), cap: dayNorm(s) }); }
   for (const c of state.cats) {
     if (!active(c, ym) || isFilm(c)) continue; const t = g.eff[c.id]; if (!t) continue;
     const unit = c.kind === 'pc' ? c.pcMin : (cfg.d[c.id] || 30), ty = catType(c);
     let el = days.filter(x => ty === 'any' || (ty === 'we' ? x.we : !x.we));
-    if (!el.some(x => x.s === ds)) { if (el.some(x => x.d >= dn)) continue; el = days; }
+    if (!el.some(x => x.s === ds)) { if (el.some(x => x.d >= dn) || ['w_short', 'w_day', 'w_we'].includes(c.id)) continue; el = days; }
     if (!el.some(x => x.s === ds)) continue;
     const capAll = el.reduce((s, x) => s + x.cap, 0), capTo = el.filter(x => x.d <= dn).reduce((s, x) => s + x.cap, 0); if (!capAll) continue;
     const before = state.logs.filter(l => l.cat === c.id && l.date.startsWith(ym) && l.date < ds).reduce((s, l) => s + (l.m || 0), 0);
@@ -543,12 +545,13 @@ function dayPlan(ds) {
 }
 function avgMins() {
   const t = getBerlinDate().ds, w = [], e = [];
-  for (let i = 1; i <= 28; i++) { const ds = addDays(t, -i); if (ds < '2026-12-01' || state.dayStatus[ds] === 'sick') continue; (isWE(ds) ? e : w).push(minsOn(ds)); }
+  for (let i = 1; i <= 28; i++) { const ds = addDays(t, -i); if (ds < '2026-12-01' || isSick(ds) || isOff(ds)) continue; (isWE(ds) ? e : w).push(minsOn(ds)); }
   const av = a => a.length ? Math.round(a.reduce((s, x) => s + x, 0) / a.length) : null; return { wd: av(w), we: av(e) };
 }
 const hm = m => `${Math.floor(m / 60)}:${pad(Math.round(m % 60))} Std.`;
 function planCard(a) {
   const P = dayPlan(a.ds), have = minsOn(a.ds), dd = lDays();
+  if (P.off) return `<div class="card"><b>${isOff(a.ds) ? '😴 Freier Tag' : '🤒 Gute Besserung'}</b><div style="font-size:.8rem;color:var(--muted);margin-top:4px">Kein Plan und keine Pflicht heute – deine Serie bleibt erhalten. Wenn du trotzdem etwas machst, zählt es normal.</div></div>`;
   const row = it => {
     const td = state.logs.filter(l => l.date === a.ds && l.cat === it.c.id).reduce((s, l) => s + (l.m || 0), 0), ok = td >= it.min;
     return `<div class="mot">${ok ? '✅' : '▫️'} ${it.c.icon} <b>${esc(it.c.name)}</b>${isPrio(a.ym, it.c) ? ' ⭐' : ''}: ${it.c.kind === 'pc' ? it.units + '×' : it.min + ' Min.'} <span style="color:var(--muted)">(${td}/${it.min} Min.)</span></div>`;
@@ -607,7 +610,7 @@ function writeStats() {
 /* ---- Heute ---- */
 function vToday() {
   const a = activeDate(), { eff } = getEffectiveTargets(a.ym, state), cfg = getMonthConfig(a.ym, state);
-  let h = reportBanner() + remindCard() + planCard(a) + motivHtml(a) + rankCard() + coachHtml(a) + `<div class="card"><div class="row" style="margin:0"><b>⚖️ Gewicht (kg)</b><span style="width:42%"><input type="number" step="0.1" inputmode="decimal" placeholder="z. B. 102.4" value="${state.weights[a.ds] || ''}" onchange="setW(this.value)"></span></div></div><div class="grid">`;
+  let h = reportBanner() + aiCard() + remindCard() + planCard(a) + motivHtml(a) + rankCard() + coachHtml(a) + `<div class="card"><div class="row" style="margin:0"><b>⚖️ Gewicht (kg)</b><span style="width:42%"><input type="number" step="0.1" inputmode="decimal" placeholder="z. B. 102.4" value="${state.weights[a.ds] || ''}" onchange="setW(this.value)"></span></div></div><div class="grid">`;
   for (const c of CATS) {
     const n = cnt(a.ym, c.id), t = eff[c.id], tl = state.logs.filter(l => l.date === a.ds && l.cat === c.id), mins = tl.reduce((s, l) => s + (l.m || 0), 0);
     const done = t > 0 && n >= t, p = t ? Math.min(100, n / t * 100) : 0;
@@ -674,7 +677,7 @@ function wishCard() {
   const by = { l: [], m: [], s: [] }; state.wish.forEach(w => (by[w.size] || by.m).push(w));
   return `<div class="card"><b>🎁 Wunschliste</b><div style="font-size:.74rem;color:var(--muted);margin:4px 0 8px">Sammle das ganze Jahr Ideen. Unter einem leeren Belohnungsfeld tippst du eine Idee an, dann wandert sie ins Feld. Nicht verdiente Belohnungen kommen am Monatsende hierher zurück. Klein passt zu einer Kategorie, Groß zur Gesamtbelohnung.</div>
     <div class="row"><input id="wsText" placeholder="z. B. Scream 7 Blu-ray"><select id="wsSize" style="width:110px"><option value="s">Klein</option><option value="m">Mittel</option><option value="l">Groß</option></select></div>
-    <button class="btn" onclick="addWish()">Zur Wunschliste hinzufügen</button>
+    <button class="btn" onclick="addWish()">Zur Wunschliste hinzufügen</button><div style="height:8px"></div><button class="btn btn-sec" onclick="aiIdeas()">🤖 10 Belohnungsideen von der KI</button>
     <div style="margin-top:10px">${state.wish.length ? ['l', 'm', 's'].filter(z => by[z].length).map(z => `<div style="font-size:.74rem;color:var(--muted);margin:8px 0 2px">${SZ[z]}</div>${by[z].map(w => `<div class="row" style="margin-bottom:4px;font-size:.86rem"><span>${esc(w.text)}</span><button class="minus-btn" onclick="delWish('${w.id}')">✕</button></div>`).join('')}`).join('') : '<div style="font-size:.8rem;color:var(--muted)">Noch leer – trag deine erste Idee ein.</div>'}</div></div>`;
 }
 function returnRewards(ym) {
@@ -718,6 +721,332 @@ function etappenKarte() {
     <div style="font-size:.72rem;color:var(--muted);margin-top:4px">🟡 alle Ziele geschafft · 🟠 ab 80 % · 🔴 darunter · 🔵 aktueller Monat. Tippen öffnet den Monat.</div></div>`;
 }
 
+
+
+/* ===== Update 4: Tagesarten, Zielregeln, KI-Auswertung, Backup teilen ===== */
+
+/* ---- Feiertage Baden-Württemberg ---- */
+function easter(y) {
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const mo = Math.floor((h + l - 7 * m + 114) / 31), da = ((h + l - 7 * m + 114) % 31) + 1;
+  return `${y}-${pad(mo)}-${pad(da)}`;
+}
+const HOL_CACHE = {};
+function holidays(y) {
+  if (HOL_CACHE[y]) return HOL_CACHE[y];
+  const e = easter(y), h = {};
+  h[`${y}-01-01`] = 'Neujahr'; h[`${y}-01-06`] = 'Heilige Drei Könige'; h[addDays(e, -2)] = 'Karfreitag'; h[addDays(e, 1)] = 'Ostermontag';
+  h[`${y}-05-01`] = 'Tag der Arbeit'; h[addDays(e, 39)] = 'Christi Himmelfahrt'; h[addDays(e, 50)] = 'Pfingstmontag'; h[addDays(e, 60)] = 'Fronleichnam';
+  h[`${y}-10-03`] = 'Tag der Deutschen Einheit'; h[`${y}-11-01`] = 'Allerheiligen'; h[`${y}-12-25`] = '1. Weihnachtstag'; h[`${y}-12-26`] = '2. Weihnachtstag';
+  return (HOL_CACHE[y] = h);
+}
+const holName = ds => holidays(Number(ds.slice(0, 4)))[ds] || '';
+
+/* ---- Tagesarten: Werktag, Wochenende, Feiertag, Urlaub, Frei, Krank ---- */
+const isSick = ds => state.dayStatus[ds] === 'sick';
+const isOff = ds => !!state.offDays[ds];
+const isWE = ds => { const g = new Date(ds + 'T12:00:00').getDay(); return g === 0 || g === 6 || !!holName(ds) || !!state.freeDays[ds]; };
+function dayType(ds) {
+  if (isSick(ds)) return 'sick'; if (isOff(ds)) return 'off'; if (state.freeDays[ds]) return 'vac'; if (holName(ds)) return 'hol';
+  const g = new Date(ds + 'T12:00:00').getDay(); return g === 0 || g === 6 ? 'we' : 'wd';
+}
+function dayLabel(ds) {
+  const t = dayType(ds);
+  return ({ sick: '🤒 Krank', off: '😴 Frei', vac: '🏖️ Urlaub', hol: '🎌 ' + holName(ds), we: 'Wochenende', wd: 'Werktag' })[t];
+}
+function dayModal(ds) {
+  ds = ds || activeDate().ds;
+  const t = getBerlinDate().ds, y = getBerlinDate(-1).ds, cur = dayType(ds);
+  if (ds < y) { toast('Vergangene Tage sind gesperrt.'); return; }
+  const fut = ds > t, ym = ds.slice(0, 7), g = new Date(ds + 'T12:00:00').getDay(), natural = g === 0 || g === 6 || !!holName(ds);
+  const offUsed = Object.keys(state.offDays).filter(k => k.startsWith(ym) && k !== ds).length;
+  const opts = [
+    ['norm', '📅 Normal', natural ? (holName(ds) ? 'Feiertag: ' + holName(ds) : 'Wochenende') : 'Werktag', true, ['wd', 'we', 'hol'].includes(cur)],
+    ['vac', '🏖️ Urlaub', natural ? 'Hat als Wochenende/Feiertag schon mehr Zeit' : 'Mehr Zeit wie am Wochenende · Serie braucht das Wochenend-Minimum', !natural, cur === 'vac'],
+    ['off', '😴 Frei', `Tag ohne Pflicht, Serie bleibt erhalten · ${offUsed} von 2 in diesem Monat belegt`, offUsed < 2, cur === 'off'],
+    ['sick', '🤒 Krank', fut ? 'Nur für heute und gestern möglich' : 'Monatsziele werden anteilig gekürzt', !fut, cur === 'sick']
+  ];
+  const [yy, mm, dd] = ds.split('-');
+  $('#modalContent').innerHTML = `<b>${dd}.${mm}.${yy} · ${dayLabel(ds)}</b><div style="font-size:.76rem;color:var(--muted);margin:4px 0 10px">Wähle die Art des Tages.</div>` +
+    opts.map(o => `<button class="btn ${o[4] ? '' : 'btn-sec'}" style="margin-bottom:6px;text-align:left;${o[3] ? '' : 'opacity:.45'}" ${o[3] ? `onclick="setDayType('${ds}','${o[0]}')"` : 'disabled'}>${o[1]}<br><small style="font-weight:400">${o[2]}</small></button>`).join('') +
+    `<button class="btn btn-sec" onclick="closeModal()">Abbrechen</button>`;
+  $('#modal').classList.add('open');
+}
+function setDayType(ds, k) {
+  const t = getBerlinDate().ds, y = getBerlinDate(-1).ds; if (ds < y) return;
+  if (k === 'sick' && ds > t) return;
+  if (k === 'off') { const ym = ds.slice(0, 7), n = Object.keys(state.offDays).filter(x => x.startsWith(ym) && x !== ds).length; if (n >= 2) { closeModal(); toast('Du hast diesen Monat schon 2 Frei-Tage.'); return; } }
+  delete state.freeDays[ds]; delete state.offDays[ds]; if (isSick(ds)) delete state.dayStatus[ds];
+  if (k === 'vac') state.freeDays[ds] = true; if (k === 'off') state.offDays[ds] = true; if (k === 'sick') state.dayStatus[ds] = 'sick';
+  closeModal(); save();
+}
+
+function streaks() {
+  const t = getBerlinDate().ds; let run = 0, best = 0;
+  for (let ds = '2026-11-01'; ds <= t; ds = addDays(ds, 1)) {
+    if (isSick(ds) || isOff(ds)) continue;
+    if (dayHit(ds)) run++; else if (ds !== t) run = 0;
+    best = Math.max(best, run);
+  }
+  return { cur: run, best };
+}
+function writeStreak() {
+  const t = getBerlinDate().ds; let run = 0, best = 0;
+  for (let ds = '2026-11-01'; ds <= t; ds = addDays(ds, 1)) {
+    if (isSick(ds) || isOff(ds)) continue;
+    const w = state.logs.some(l => l.date === ds && l.m > 0 && (state.cats.find(c => c.id === l.cat) || {}).wtime);
+    if (w) run++; else if (ds !== t) run = 0;
+    best = Math.max(best, run);
+  }
+  return { cur: run, best };
+}
+function capLeft(ym, ds) {
+  const [y, m] = ym.split('-').map(Number), n = new Date(y, m, 0).getDate(); let r = 0, days = 0;
+  for (let d = Number(ds.slice(8)); d <= n; d++) {
+    const s = `${ym}-${pad(d)}`; if (isSick(s) || isOff(s)) continue;
+    days++; r += isWE(s) ? 2 : 1;
+  }
+  return { days, cap: r };
+}
+/* ---- Zielregeln: nach dem 3. nur noch erhöhen ---- */
+function goalMode(ym) { const t = getBerlinDate(); if (ym < t.ym) return 'locked'; return canEditGoals(ym) ? 'full' : 'up'; }
+function blocked() { toast('Nach dem 3. kannst du nur noch erhöhen (Zielgewicht: nur senken).'); save(); }
+function setT(cat, v) {
+  const ym = selMonth, mode = goalMode(ym); if (mode === 'locked') return; const n = parseInt(v); if (!(n >= 0)) return;
+  if (mode === 'up' && n < getMonthConfig(ym, state).t[cat]) return blocked();
+  state.customTargets[ym] = state.customTargets[ym] || {}; state.customTargets[ym][cat] = n; save();
+}
+function setD(cat, v) {
+  const ym = selMonth, mode = goalMode(ym); if (mode === 'locked') return; const n = parseInt(v); if (!(n > 0)) return;
+  if (mode === 'up' && n < getMonthConfig(ym, state).d[cat]) return blocked();
+  state.customDur[ym] = state.customDur[ym] || {}; state.customDur[ym][cat] = n; save();
+}
+function setB(k, v) {
+  const ym = selMonth, mode = goalMode(ym); if (mode === 'locked') return; const n = parseInt(v); if (!(n >= 0)) return;
+  if (mode === 'up' && n < getBudget(ym)[k]) return blocked();
+  state.customBudget[ym] = { ...(state.customBudget[ym] || {}), [k]: n }; save();
+}
+function setMW(v) {
+  const ym = selMonth, mode = goalMode(ym); if (mode === 'locked') return; const n = parseFloat(String(v).replace(',', '.')); if (!(n > 0)) return;
+  if (mode === 'up' && n > getMonthConfig(ym, state).w) return blocked();
+  state.customWeights[ym] = n; save();
+}
+function goalsHint(ym) {
+  const m = goalMode(ym), r = canEditRew(ym);
+  return `${m === 'full' ? 'Ziele, Dauer, Zeitbudget und Prios sind bis zum 3. frei änderbar.' : m === 'up' ? 'Nach dem 3. kannst du Ziele, Dauer und Zeitbudget nur noch erhöhen (Zielgewicht nur senken).' : '🔒 Dieser Monat ist abgeschlossen.'} ${r ? 'Belohnungen kannst du bis zum 10. eintragen.' : '🔒 Belohnungen gesperrt (nach dem 10.).'}`;
+}
+
+/* ---- Mehr Zeit durch Urlaubstage: Vorschlag ---- */
+function extraSuggestion(ym) {
+  const g = getEffectiveTargets(ym, state), cfg = getMonthConfig(ym, state), B = getBudget(ym); let need = 0, extra = 0, days = 0;
+  for (const c of state.cats) if (active(c, ym)) need += g.eff[c.id] * (c.kind === 'pc' ? (c.pcMin || 0) : (cfg.d[c.id] || 0));
+  for (let d = 1; d <= g.daysInMonth; d++) {
+    const s = `${ym}-${pad(d)}`; if (!state.freeDays[s] || isSick(s) || isOff(s)) continue;
+    const w = new Date(s + 'T12:00:00').getDay(); if (w === 0 || w === 6 || holName(s)) continue;
+    extra += Math.max(0, B.weN - B.wdN); days++;
+  }
+  if (extra < 60 || need <= 0) return null;
+  const pct = Math.max(5, Math.min(30, Math.round(0.6 * extra / need * 100 / 5) * 5)); let budget = 0.6 * extra; const ch = [];
+  const cats = state.cats.filter(c => active(c, ym) && !isFilm(c) && g.eff[c.id] > 0).sort((a, b) => (isWrite(b) - isWrite(a)) || (isPrio(ym, b) - isPrio(ym, a)));
+  for (const c of cats) {
+    const t = cfg.t[c.id], nt = Math.round(t * (1 + pct / 100)), unit = c.kind === 'pc' ? (c.pcMin || 0) : cfg.d[c.id];
+    if (nt <= t || (nt - t) * unit > budget) continue; budget -= (nt - t) * unit; ch.push({ id: c.id, name: c.name, icon: c.icon, from: t, to: nt });
+  }
+  return ch.length ? { extra, days, pct, ch } : null;
+}
+function extraCard(ym) {
+  if (ym < getBerlinDate().ym) return ''; const s = extraSuggestion(ym); if (!s) return '';
+  return `<div class="card" style="background:var(--freebg)"><b>⏱ Mehr Zeit erkannt</b><div style="font-size:.8rem;margin:4px 0 6px">Durch ${s.days} Urlaubstag${s.days > 1 ? 'e' : ''} hast du etwa <b>${(s.extra / 60).toFixed(0)} Std.</b> mehr Zeit als geplant. Vorschlag (ca. +${s.pct} %): ${s.ch.map(x => `${x.icon} ${esc(x.name)} ${x.from}→${x.to}`).join(' · ')}</div><button class="btn" onclick="applyExtra('${ym}')">Vorschlag übernehmen</button></div>`;
+}
+function applyExtra(ym) {
+  const s = extraSuggestion(ym); if (!s) return; state.customTargets[ym] = state.customTargets[ym] || {};
+  s.ch.forEach(x => { state.customTargets[ym][x.id] = x.to; }); save(); toast('Ziele erhöht – viel Erfolg im Urlaub! 🏖️');
+}
+
+/* ---- Backup teilen ---- */
+function backupFile() {
+  state.lastBackup = Date.now(); localStorage.setItem(KEY, JSON.stringify(state));
+  return new File([JSON.stringify(state)], `road-to-glory-backup-${getBerlinDate().ds}.json`, { type: 'application/json' });
+}
+function exportData() {
+  const f = backupFile(), a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); render();
+}
+async function shareBackup() {
+  const f = backupFile();
+  try { if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], title: 'Road to Glory Backup' }); render(); return; } }
+  catch (e) { if (e && e.name === 'AbortError') { render(); return; } }
+  exportData(); toast('Teilen nicht möglich – die Datei wurde heruntergeladen.');
+}
+
+/* ---- KI-Auswertung (OpenRouter) – Schlüssel getrennt vom Backup ---- */
+const AIK = 'rtg_ai';
+const AI_DEF = { key: '', model: 'deepseek/deepseek-v4.1-flash', favs: ['deepseek/deepseek-v4.1-flash', 'deepseek/deepseek-v3.2'], sendWeight: false, budget: { s: 20, m: 60, l: 200 } };
+function aiCfg() {
+  let o = {}; try { o = JSON.parse(localStorage.getItem(AIK) || '{}'); } catch (e) { o = {}; }
+  return { ...AI_DEF, ...o, budget: { ...AI_DEF.budget, ...(o.budget || {}) } };
+}
+const aiSave = c => localStorage.setItem(AIK, JSON.stringify(c));
+let aiBusy = false, ideaList = [], ideaSel = new Set();
+const mdLite = t => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>');
+const aiLabel = (k, id) => k === 'day' ? `${id.slice(8)}.${id.slice(5, 7)}.` : k === 'week' ? `Woche ab ${id.slice(8)}.${id.slice(5, 7)}.` : lbl(id);
+const AI_TITLE = { day: 'Tagesbericht', week: 'Wochenbericht', month: 'Monatsbericht' };
+const AI_SYS = 'Du bist der persönliche Coach in der App "Road to Glory". Der Nutzer trackt Training, Schreiben (sein Hauptziel), Lesen, Ordnung und Gewicht und arbeitet mit Monatszielen. Schreibe auf Deutsch in der Du-Form, motivierend aber ehrlich und konkret. Nutze NUR die gelieferten Daten und erfinde nichts. Gib keine Diät-, Ernährungs- oder Medizinratschläge. Verwende keine Markdown-Überschriften, höchstens **fett** für Schlüsselbegriffe und einzelne Emojis. Halte dich an die gewünschte Länge.';
+
+function aiErr(s, j) { const m = (j && j.error && j.error.message) || ''; return s === 401 ? 'Schlüssel ungültig oder abgelaufen.' : s === 402 ? 'OpenRouter-Guthaben aufgebraucht oder Limit erreicht.' : s === 429 ? 'Zu viele Anfragen – bitte kurz warten.' : `Fehler ${s}${m ? ': ' + m : ''}`; }
+async function aiCall(system, user, maxTok) {
+  const c = aiCfg(); if (!c.key) throw new Error('Kein Schlüssel hinterlegt (Ziele → KI-Auswertung).');
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 60000);
+  try {
+    const r = await fetch('https://openrouter.ai/api/v1/chat/completions', { method: 'POST', signal: ctl.signal, headers: { 'Authorization': 'Bearer ' + c.key, 'Content-Type': 'application/json', 'X-Title': 'Road to Glory' }, body: JSON.stringify({ model: c.model, max_tokens: maxTok || 700, temperature: 0.6, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(aiErr(r.status, j));
+    const t = j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
+    if (!t) throw new Error('Leere Antwort vom Modell – versuche ein anderes Modell.');
+    return { text: String(t).trim(), model: c.model, tok: j.usage ? `${j.usage.prompt_tokens || '?'}→${j.usage.completion_tokens || '?'}` : '' };
+  } catch (e) { if (e && e.name === 'AbortError') throw new Error('Zeitüberschreitung – bitte später nochmal.'); throw e; }
+  finally { clearTimeout(to); }
+}
+
+/* Einstellungen */
+function aiSetKey() { const v = ($('#aiKey').value || '').trim(); if (!v) return; const c = aiCfg(); c.key = v; aiSave(c); toast('Schlüssel gespeichert (nur auf diesem Gerät).'); render(); }
+function aiDelKey() { const c = aiCfg(); c.key = ''; aiSave(c); toast('Schlüssel gelöscht.'); render(); }
+function aiPickModel(v) { const c = aiCfg(); c.model = v; aiSave(c); render(); }
+function aiUseModel() {
+  const v = ($('#aiModel').value || '').trim(); if (!v) return; const c = aiCfg(); c.model = v;
+  if (!c.favs.includes(v)) c.favs = [...c.favs, v].slice(-8); aiSave(c); toast('Modell gesetzt: ' + v); render();
+}
+function aiDelFav() { const c = aiCfg(); c.favs = c.favs.filter(x => x !== c.model); if (!c.favs.length) c.favs = [...AI_DEF.favs]; c.model = c.favs[0]; aiSave(c); render(); }
+function aiToggleWeight(on) { const c = aiCfg(); c.sendWeight = !!on; aiSave(c); }
+function aiBudget(k, v) { const n = parseInt(v); if (!(n >= 0)) return; const c = aiCfg(); c.budget[k] = n; aiSave(c); }
+async function aiTest() {
+  if (aiBusy) return; aiBusy = true; toast('⏳ Teste Verbindung …');
+  try { const r = await aiCall('Antworte nur mit dem Wort OK.', 'Test', 20); toast('✅ Verbindung steht · ' + r.model); } catch (e) { toast('⚠️ ' + e.message); }
+  aiBusy = false;
+}
+function aiSettingsCard() {
+  const c = aiCfg(), fav = c.favs.includes(c.model) ? c.favs : [c.model, ...c.favs];
+  return `<div class="card"><b>🤖 KI-Auswertung</b><div style="font-size:.74rem;color:var(--muted);margin:4px 0 8px">Nutzt deinen eigenen OpenRouter-Schlüssel. Er wird nur auf diesem Gerät gespeichert und nicht ins Backup geschrieben. Die KI läuft nur, wenn du auf „Erstellen" tippst.</div>
+    <div class="row"><input id="aiKey" type="password" autocomplete="off" placeholder="${c.key ? '•••••• gespeichert – zum Ersetzen neu eingeben' : 'OpenRouter-Schlüssel (sk-or-…)'}"><button class="btn" style="width:100px" onclick="aiSetKey()">Speichern</button></div>
+    ${c.key ? '<button class="btn btn-sec" style="margin-bottom:10px" onclick="aiDelKey()">Schlüssel löschen</button>' : ''}
+    <div style="font-size:.78rem;margin:6px 0 4px">Modell</div>
+    <select onchange="aiPickModel(this.value)" style="margin-bottom:6px">${fav.map(m => `<option ${m === c.model ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select>
+    <div class="row"><input id="aiModel" placeholder="Anderes Modell, z. B. anbieter/modellname" value=""><button class="btn" style="width:100px" onclick="aiUseModel()">Nehmen</button></div>
+    <button class="btn btn-sec" style="margin-bottom:10px" onclick="aiDelFav()">Aktuelles Modell aus Favoriten entfernen</button>
+    <label style="display:flex;gap:8px;align-items:center;font-size:.8rem;margin-bottom:8px"><input type="checkbox" style="width:auto" ${c.sendWeight ? 'checked' : ''} onchange="aiToggleWeight(this.checked)">Gewicht in Berichten mitsenden</label>
+    <div style="font-size:.78rem;margin:6px 0 4px">Budget für Belohnungsideen (€)</div>
+    <div class="row"><input type="number" value="${c.budget.s}" onchange="aiBudget('s',this.value)"><input type="number" value="${c.budget.m}" onchange="aiBudget('m',this.value)"><input type="number" value="${c.budget.l}" onchange="aiBudget('l',this.value)"></div>
+    <div style="font-size:.7rem;color:var(--muted);margin:-4px 0 8px">klein · mittel · groß</div>
+    <button class="btn btn-sec" onclick="aiTest()">Verbindung testen</button></div>`;
+}
+
+/* Daten für die Berichte */
+const lines = a => a.filter(Boolean).join('\n');
+function dayData(ds) {
+  const ym = ds.slice(0, 7), g = getEffectiveTargets(ym, state), P = dayPlan(ds), cf = aiCfg(), act = state.cats.filter(c => active(c, ym));
+  const done = act.map(c => { const L = state.logs.filter(l => l.date === ds && l.cat === c.id); return L.length ? `${c.name}${isPrio(ym, c) ? ' (Prio)' : ''}: ${L.length}× ${L.reduce((s, l) => s + (l.m || 0), 0)} Min.${L.some(l => l.w) ? ' · ' + L.reduce((s, l) => s + (l.w || 0), 0) + ' Wörter' : ''}` : null; }).filter(Boolean);
+  const month = act.filter(c => g.eff[c.id] > 0).map(c => `${c.name}: ${fmt(cnt(ym, c.id))}/${g.eff[c.id]}`), nx = addDays(ds, 1);
+  return lines([`Datum: ${ds} (${dayLabel(ds)})`, `Minuten gesamt: ${minsOn(ds)} (Serie-Minimum ${dayMin(ds)}, Richtwert ${dayNorm(ds)}) – Serie ${dayHit(ds) ? 'gehalten' : 'NICHT erreicht'}`,
+    `Aktuelle Serie: ${streaks().cur} Tage · Schreibserie: ${writeStreak().cur} · Rang: ${lvName(levelOf(totalPts()))} · Punkte an dem Tag: ${Math.round(ptsOn(ds))}`,
+    `Tagesvorschlag war: ${P.plan.map(x => x.c.name + ' ' + x.min + ' Min.').join(', ') || 'nichts Festes'}`, `Erledigt: ${done.join('; ') || 'nichts eingetragen'}`,
+    `Monatsstand (${lbl(ym)}): ${month.join('; ')}`, `Verbleibende Tage im Monat nach diesem Tag: ${nx.slice(0, 7) === ym ? capLeft(ym, nx).days : 0}`,
+    cf.sendWeight && state.weights[ds] ? `Gewicht: ${state.weights[ds]} kg (Ziel ${g.targetWeight})` : '']);
+}
+function weekData(ws) {
+  const days = Array.from({ length: 7 }, (_, i) => addDays(ws, i)), ym = days[6].slice(0, 7), act = state.cats.filter(c => active(c, ym)), g = getEffectiveTargets(ym, state), cf = aiCfg();
+  const per = act.map(c => { const L = state.logs.filter(l => l.cat === c.id && l.date >= ws && l.date <= days[6]); return `${c.name}: ${L.length}× / ${L.reduce((s, l) => s + (l.m || 0), 0)} Min.`; });
+  const wl = state.logs.filter(l => l.date >= ws && l.date <= days[6]), wmin = wl.reduce((s, l) => s + (((state.cats.find(c => c.id === l.cat) || {}).wtime) ? l.m || 0 : 0), 0), words = wl.reduce((s, l) => s + (l.w || 0), 0);
+  const pr = state.prio[ym] ? [...state.prio[ym].mine, ...state.prio[ym].app].filter(Boolean).map(id => (state.cats.find(c => c.id === id) || {}).name).filter(Boolean) : [];
+  return lines([`Woche ab Montag ${ws}`, 'Tage: ' + days.map(d => `${d.slice(8)}.${d.slice(5, 7)} ${dayLabel(d).replace(/[^\wäöüÄÖÜß. ]/g, '').trim()} ${minsOn(d)} Min.${dayHit(d) ? ' ✓' : ''}`).join(' | '),
+    'Diese Woche je Kategorie: ' + per.join('; '), `Schreiben/Korrektur: ${(wmin / 60).toFixed(1)} Std., ${words} Wörter`, `Prios: ${pr.join(', ') || 'keine'}`,
+    `Punkte der Woche: ${Math.round(days.reduce((s, d) => s + ptsOn(d), 0))} · Serie aktuell: ${streaks().cur} · Rang: ${lvName(levelOf(totalPts()))}`,
+    `Monatsstand (${lbl(ym)}): ` + act.filter(c => g.eff[c.id] > 0).map(c => `${c.name} ${fmt(cnt(ym, c.id))}/${g.eff[c.id]}`).join('; '),
+    cf.sendWeight && lastWeight() ? `Letztes Gewicht: ${lastWeight()} kg (Ziel ${g.targetWeight})` : '']);
+}
+function monthData(ym) {
+  const r = state.reports[ym], cf = aiCfg();
+  return lines([`Monat: ${lbl(ym)} · Gesamterfüllung ${r.pct} %${r.all ? ' (alle Ziele geschafft)' : ''}`, `Zeit gesamt ${r.hrs.toFixed(0)} Std. · Wörter ${r.words} · Punkte ${r.pts || 0} · beste Serie ${r.streak}`,
+    'Kategorien: ' + r.cats.map(x => `${x.name} ${fmt(x.n)}/${x.t}${x.rec ? ' [Regel-Hinweis: ' + x.rec + ']' : ''}`).join('; '),
+    cf.sendWeight && r.w ? `Gewicht ${r.w.toFixed(1)} kg, Ziel ${r.tw}` : '', 'Belohnungen: ' + (r.rew.map(x => (x.ok ? 'verdient: ' : 'nicht verdient: ') + x.text).join('; ') || 'keine')]);
+}
+function buildPrompt(k, id) {
+  if (k === 'day') return { user: `${dayData(id)}\n\nAufgabe: Schreibe den Tagesbericht für diesen Tag (max. 110 Wörter): 1) kurze ehrliche Einordnung, 2) was gut lief oder zu kurz kam, 3) ein konkreter Tipp für heute.`, max: 450 };
+  if (k === 'week') return { user: `${weekData(id)}\n\nAufgabe: Schreibe den Wochenbericht (max. 170 Wörter): Highlights, Lücken und ein konkreter Plan für die kommende Woche mit Tagen und Kategorien.`, max: 600 };
+  return { user: `${monthData(id)}\n\nAufgabe: Schreibe den Monatsbericht (max. 230 Wörter): Einordnung, 2–3 Ursachen aus den Daten, drei konkrete Empfehlungen für den nächsten Monat inklusive Zielzahlen (z. B. "Rudern von 8 auf 6") und ein kurzer Zuspruch.`, max: 800 };
+}
+
+/* Offene Berichte, Ja-Klick */
+function aiPending() {
+  const c = aiCfg(), t = getBerlinDate(), out = []; if (!c.key) return out;
+  const y = getBerlinDate(-1).ds;
+  if (y >= '2026-12-01' && !state.ai.day[y] && !state.aiSkip['d' + y] && !isSick(y) && !isOff(y) && state.logs.some(l => l.date === y)) out.push({ k: 'day', id: y });
+  const dow = new Date(t.ds + 'T12:00:00').getDay(), sinceMon = (dow + 6) % 7;
+  if (sinceMon <= 2) {
+    const ws = addDays(weekStart(t.ds), -7);
+    if (ws >= '2026-11-30' && !state.ai.week[ws] && !state.aiSkip['w' + ws] && state.logs.some(l => l.date >= ws && l.date <= addDays(ws, 6))) out.push({ k: 'week', id: ws });
+  }
+  const d = Number(t.ds.slice(8)), pm = prevYm(t.ym);
+  if (d >= 2 && d <= 10 && state.reports[pm] && !state.ai.month[pm] && !state.aiSkip['m' + pm]) out.push({ k: 'month', id: pm });
+  return out;
+}
+async function aiRun(list) {
+  if (aiBusy) return; aiBusy = true; render(); let last = null, err = '';
+  for (const it of list) {
+    try { const p = buildPrompt(it.k, it.id), r = await aiCall(AI_SYS, p.user, p.max); state.ai[it.k][it.id] = { text: r.text, model: r.model, tok: r.tok, ts: Date.now() }; last = it; }
+    catch (e) { err = e.message; break; }
+  }
+  aiBusy = false; save();
+  if (err) toast('⚠️ ' + err); else if (last) aiShow(last.k, last.id);
+}
+function aiSkipItem(k, id) { state.aiSkip[(k === 'day' ? 'd' : k === 'week' ? 'w' : 'm') + id] = 1; save(); }
+function aiHintOff() { state.aiHintDone = 1; save(); }
+function aiShow(k, id) {
+  const r = state.ai[k][id]; if (!r) return;
+  $('#modalContent').innerHTML = `<b>🤖 ${AI_TITLE[k]} · ${aiLabel(k, id)}</b><div class="aitext">${mdLite(r.text)}</div><div style="font-size:.7rem;color:var(--muted);margin:8px 0">${esc(r.model)}${r.tok ? ' · Tokens ' + esc(r.tok) : ''}</div><button class="btn" onclick="closeModal()">Schließen</button>`;
+  $('#modal').classList.add('open');
+}
+function aiCard() {
+  const c = aiCfg();
+  if (aiBusy) return '<div class="card">⏳ Die KI erstellt gerade deinen Bericht …</div>';
+  if (!c.key) return state.aiHintDone ? '' : `<div class="card"><b>🤖 KI-Berichte</b><div style="font-size:.8rem;margin:4px 0 8px">Mit deinem OpenRouter-Schlüssel erstellt die App auf Wunsch Tages-, Wochen- und Monatsberichte. Schlüssel eintragen unter Ziele → KI-Auswertung.</div><div class="row"><button class="btn" onclick="goTab('goals',2)">Zu den Einstellungen</button><button class="btn btn-sec" onclick="aiHintOff()">Nicht mehr zeigen</button></div></div>`;
+  const p = aiPending(); if (!p.length) return '';
+  const list = JSON.stringify(p).replace(/"/g, '&quot;');
+  return `<div class="card"><div class="row" style="margin-bottom:6px"><b>🤖 KI-Berichte bereit</b>${p.length > 1 ? `<button class="btn" style="width:auto;padding:6px 12px" onclick="aiRun(${list})">Alle erstellen</button>` : ''}</div>
+    ${p.map(it => `<div class="row" style="margin-bottom:6px"><span style="font-size:.86rem">${AI_TITLE[it.k]} · ${aiLabel(it.k, it.id)}</span><span style="display:flex;gap:6px"><button class="btn" style="width:auto;padding:6px 12px" onclick="aiRun([{k:'${it.k}',id:'${it.id}'}])">Erstellen</button><button class="minus-btn" title="Nicht anbieten" onclick="aiSkipItem('${it.k}','${it.id}')">✕</button></span></div>`).join('')}</div>`;
+}
+function aiHist() {
+  const items = []; ['day', 'week', 'month'].forEach(k => Object.keys(state.ai[k]).forEach(id => items.push({ k, id, ts: state.ai[k][id].ts || 0 })));
+  items.sort((a, b) => b.ts - a.ts); if (!items.length) return '';
+  return `<div class="card"><b>🤖 KI-Berichte</b>${items.slice(0, 40).map(it => `<details style="margin-top:8px"><summary style="font-size:.86rem">${AI_TITLE[it.k]} · ${aiLabel(it.k, it.id)}</summary><div class="aitext">${mdLite(state.ai[it.k][it.id].text)}</div><div style="font-size:.7rem;color:var(--muted)">${esc(state.ai[it.k][it.id].model)}</div></details>`).join('')}</div>`;
+}
+function vHist() { return aiHist() + vHistBase(); }
+
+/* Belohnungsideen */
+function ideasPrompt() {
+  const cf = aiCfg(), rewards = [];
+  Object.keys(state.rew).sort().slice(-6).forEach(ym => Object.keys(state.rew[ym]).forEach(k => { const o = state.rew[ym][k]; if (o && o.text) rewards.push(`${o.text} (${SZ[o.size || 'm'] || 'Mittel'})`); }));
+  const wish = state.wish.map(w => `${w.text} (${SZ[w.size] || 'Mittel'})`), cats = state.cats.map(c => c.name).join(', ');
+  return { user: `Kategorien des Nutzers: ${cats}.\nBisherige Belohnungen: ${rewards.join('; ') || 'keine'}\nWunschliste: ${wish.join('; ') || 'leer'}\nBudget: klein bis ${cf.budget.s} €, mittel bis ${cf.budget.m} €, groß bis ${cf.budget.l} €.\n\nAufgabe: Schlage genau 10 neue Belohnungsideen vor, die zum Geschmack passen, den die bisherigen Belohnungen zeigen, und sich nicht mit vorhandenen doppeln. Mische Sammlerstücke (z. B. Filme, Bücher, Manga), Erlebnisse, Essen/Genuss und Hobby-Zubehör. Antworte AUSSCHLIESSLICH mit einem JSON-Array im Format [{"text":"…","size":"s"|"m"|"l"}], kurze Texte (max. 8 Wörter), keine Erklärungen.`, max: 900 };
+}
+function parseIdeas(t) {
+  const m = /\[[\s\S]*\]/.exec(String(t)); if (!m) return []; let a; try { a = JSON.parse(m[0]); } catch (e) { return []; } if (!Array.isArray(a)) return [];
+  const have = new Set(state.wish.map(w => w.text.toLowerCase()));
+  return a.filter(x => x && typeof x.text === 'string' && x.text.trim()).map(x => ({ text: x.text.trim().slice(0, 80), size: ['s', 'm', 'l'].includes(x.size) ? x.size : 'm' })).filter(x => !have.has(x.text.toLowerCase())).slice(0, 10);
+}
+async function aiIdeas() {
+  if (!aiCfg().key) { toast('Erst den Schlüssel unter Ziele → KI-Auswertung eintragen.'); return; } if (aiBusy) return;
+  aiBusy = true; toast('⏳ Ideen werden gesucht …');
+  try {
+    const p = ideasPrompt(), r = await aiCall(AI_SYS, p.user, p.max); ideaList = parseIdeas(r.text); ideaSel = new Set(ideaList.map((_, i) => i)); aiBusy = false;
+    if (!ideaList.length) { toast('Keine verwertbare Antwort – nochmal versuchen oder anderes Modell wählen.'); return; } showIdeas();
+  } catch (e) { aiBusy = false; toast('⚠️ ' + e.message); }
+}
+function showIdeas() {
+  $('#modalContent').innerHTML = `<b>🎁 Ideen für deine Wunschliste</b><div style="font-size:.76rem;color:var(--muted);margin:4px 0 10px">Tippe an, was du übernehmen möchtest.</div>${ideaList.map((x, i) => `<div class="row idea" onclick="toggleIdea(${i})"><span>${ideaSel.has(i) ? '☑️' : '⬜'} ${esc(x.text)}</span><small>${SZ[x.size]}</small></div>`).join('')}<button class="btn" style="margin-top:8px" onclick="addIdeas()">Ausgewählte übernehmen (${ideaSel.size})</button><div style="height:8px"></div><button class="btn btn-sec" onclick="closeModal()">Schließen</button>`;
+  $('#modal').classList.add('open');
+}
+function toggleIdea(i) { if (ideaSel.has(i)) ideaSel.delete(i); else ideaSel.add(i); showIdeas(); }
+function addIdeas() { const n = ideaSel.size; ideaList.forEach((x, i) => { if (ideaSel.has(i)) state.wish.push({ id: rid(), text: x.text, size: x.size }); }); closeModal(); save(); toast(`${n} Ideen übernommen.`); }
 
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js');
