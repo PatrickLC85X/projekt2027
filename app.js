@@ -64,7 +64,7 @@ function vMonth() {
     const n = cnt(ym, c.id), t = g.eff[c.id], p = t ? Math.min(100, n / t * 100) : 0;
     h += `<div class="bar-row"><span class="bar-label">${c.icon} ${c.name}</span><div class="bar-track"><div class="bar-val" style="width:${p}%;${n >= t && t ? 'background:var(--accent)' : ''}"></div></div><span>${fmt(n)}/${t}</span></div>`;
   }
-  h += `</div><div class="card"><b>Kalender</b><div style="font-size:.74rem;color:var(--muted);margin:2px 0 8px">Tippe einen Tag an, um die Art zu wählen (Urlaub/Frei auch im Voraus, Krank nur heute/gestern, Vergangenes gesperrt)</div><div class="cal">` + ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map(x => `<div style="text-align:center;font-size:.7rem;color:var(--muted)">${x}</div>`).join('');
+  h += `</div>${weightMonthCard(ym)}<div class="card"><b>Kalender</b><div style="font-size:.74rem;color:var(--muted);margin:2px 0 8px">Tippe einen Tag an, um die Art zu wählen (Urlaub/Frei auch im Voraus, Krank nur heute/gestern, Vergangenes gesperrt)</div><div class="cal">` + ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map(x => `<div style="text-align:center;font-size:.7rem;color:var(--muted)">${x}</div>`).join('');
   const off = (new Date(y, m - 1, 1).getDay() + 6) % 7;
   for (let i = 0; i < off; i++) h += '<div></div>';
   for (let d = 1; d <= g.daysInMonth; d++) {
@@ -90,7 +90,7 @@ function vYear() {
     h += `<div class="bar-row"><span class="bar-label" style="width:75px">${lbl(ym)}</span><div class="bar-track"><div class="bar-val" style="width:${p}%"></div></div><span style="width:48px;text-align:right">${label}</span></div>`;
   }
   months.forEach(ym => hrs += minsOf(ym) / 60);
-  h += `<div style="font-size:.82rem;color:var(--muted);margin-top:6px">Gesamt ${hrs.toFixed(0)} Std. in ${selYear}</div></div><div class="card"><b>⚖️ Gewicht</b><div style="margin-top:8px">`;
+  h += `<div style="font-size:.82rem;color:var(--muted);margin-top:6px">Gesamt ${hrs.toFixed(0)} Std. in ${selYear}</div></div><div class="card"><b>⚖️ Gewicht</b>${weightYearChart(months)}<div style="margin-top:8px">`;
   for (const ym of months) {
     const w = weightOf(ym), tw = getEffectiveTargets(ym, state).targetWeight;
     h += `<div class="row" style="margin-bottom:4px;font-size:.82rem"><span>${lbl(ym)}</span><span>${w ? w.toFixed(1) + ' kg' : '–'} / Ziel ${tw}</span>${w ? `<span class="badge ${w <= tw ? 'b-ok' : 'b-warn'}">${w <= tw ? 'erreicht' : '+' + (w - tw).toFixed(1)}</span>` : ''}</div>`;
@@ -122,7 +122,7 @@ function closeModal() { $('#modal').classList.remove('open'); }
 /* Serien */
 function streaks() {
   const t = getBerlinDate().ds; let run = 0, best = 0;
-  for (const d = new Date('2026-11-01T12:00:00'), e = new Date(t + 'T12:00:00'); d <= e; d.setDate(d.getDate() + 1)) {
+  for (const d = new Date('2026-12-01T12:00:00'), e = new Date(t + 'T12:00:00'); d <= e; d.setDate(d.getDate() + 1)) {
     const ds = d.toISOString().slice(0, 10);
     if (state.dayStatus[ds] === 'sick') continue;
     if (dayHit(ds)) run++; else if (!(state.freeDays[ds] || ds === t)) run = 0;
@@ -244,7 +244,7 @@ function vHistBase() {
       <div style="font-size:.82rem;margin:8px 0">⏱ ${r.hrs.toFixed(0)} Std. · ⭐ ${r.pts || 0} Punkte · ✍️ ${r.words} Wörter · 🔥 Rekord-Serie ${r.streak}<br>⚖️ ${r.w ? r.w.toFixed(1) + ' kg' : 'kein Gewicht'} / Ziel ${r.tw}${r.w && r.w > r.tw ? ` – ${(r.w - r.tw).toFixed(1)} kg drüber: Ernährung oder Zielgewicht prüfen.` : ''}</div>
       ${r.cats.map(x => `<div class="bar-row" style="margin:6px 0 0"><span class="bar-label">${x.icon} ${x.name}</span><div class="bar-track"><div class="bar-val" style="width:${x.t ? Math.min(100, x.n / x.t * 100) : 0}%"></div></div><span>${fmt(x.n)}/${x.t}</span></div>`).join('')}
       ${miss.length ? `<div style="margin-top:10px"><b>Verfehlt – Empfehlung</b>${miss.map(x => `<div class="mot">${x.icon} <b>${x.name}</b> (${fmt(x.n)}/${x.t}): ${x.rec}</div>`).join('')}</div>` : '<div class="mot">🎉 Alle Ziele erreicht!</div>'}
-      ${r.rew.length ? `<div style="margin-top:10px"><b>Belohnungen</b>${r.rew.map(x => `<div class="mot">${x.ok ? (rw(k, x.k).got ? '✅' : '🎁') : '🔒'} ${esc(x.text)}</div>`).join('')}</div>` : ''}</details>`;
+      ${r.rew.length ? `<div style="margin-top:10px"><b>Belohnungen</b>${r.rew.map(x => `<div class="mot">${x.ok ? (rw(k, x.k).got ? '✅' : '🎁') : '🔒'} ${esc(x.text)}</div>`).join('')}</div>` : ''}${aiBlock('month', k)}</details>`;
   }).join('');
 }
 
@@ -260,8 +260,10 @@ function fix() {
   state.book.entries = state.book.entries || {};
   state.lastBackup = state.lastBackup || Date.now();
   if (!state.cats) state.cats = DEFCATS.map(c => ({ ...c }));
+  ['zero', 'kcal'].forEach(id => { if (!state.cats.some(c => c.id === id)) { const d = DEFCATS.find(c => c.id === id); if (d) state.cats.push({ ...d }); } });
+  state.adj = state.adj || {};
   state.customDur = state.customDur || {}; state.customBudget = state.customBudget || {};
-  state.offDays = state.offDays || {}; state.ai = Object.assign({ day: {}, week: {}, month: {} }, state.ai || {}); state.aiSkip = state.aiSkip || {};
+  state.offDays = state.offDays || {}; state.ai = Object.assign({ day: {}, week: {}, month: {}, year: {} }, state.ai || {}); state.aiSkip = state.aiSkip || {};
   state.prio = state.prio || {}; state.lastQ = state.lastQ || {}; state.wish = state.wish || [];
   state.budget = Object.assign({ wdN: 120, wdM: 60, weN: 240, weM: 120 }, state.budget || {});
   state.logs.forEach(l => {
@@ -341,7 +343,7 @@ function vGoals() {
     ${prioCard(ym)}<b>⏱ Zeitbudget (Min. pro Tag)</b><div style="height:6px"></div>${bi('wdN', 'Werktag normal')}${bi('wdM', 'Werktag Minimum (Serie)')}${bi('weN', 'Wochenende normal')}${bi('weM', 'Wochenende Minimum (Serie)')}
     <div class="row" style="margin-top:12px"><b>⚖️ Zielgewicht (kg)</b><span style="width:35%"><input type="number" step="0.1" ${dis} value="${cfg.w}" onchange="setMW(this.value)"></span></div>${ri('weight', 'Belohnung Zielgewicht')}
     <div style="font-size:.74rem;color:var(--muted);margin-bottom:6px">Pro Kategorie: Anzahl · Minuten pro Einheit</div>
-    ${CATS.map(c => `<div class="row" style="margin-bottom:4px"><span>${c.icon} ${esc(c.name)}</span><span style="display:flex;gap:6px;width:50%"><input type="number" min="0" ${dis} value="${cfg.t[c.id]}" onchange="setT('${c.id}',this.value)">${c.kind === 'min' ? `<input type="number" list="durs" min="1" ${dis} value="${cfg.d[c.id]}" onchange="setD('${c.id}',this.value)">` : `<span style="width:100%;font-size:.72rem;color:var(--muted);align-self:center">Stück</span>`}</span></div>${ri(c.id, 'Belohnung ' + esc(c.name))}`).join('')}
+    ${CATS.map(c => `<div class="row" style="margin-bottom:4px"><span>${c.icon} ${esc(c.name)}</span><span style="display:flex;gap:6px;width:50%"><input type="number" min="0" ${dis} value="${cfg.t[c.id]}" onchange="setT('${c.id}',this.value)">${c.kind === 'min' ? `<input type="number" list="durs" min="1" ${dis} value="${cfg.d[c.id]}" onchange="setD('${c.id}',this.value)">` : `<span style="width:100%;font-size:.72rem;color:var(--muted);align-self:center">${c.day ? 'Tage' : 'Stück'}</span>`}</span></div>${ri(c.id, 'Belohnung ' + esc(c.name))}`).join('')}
     <b>🏆 Gesamtbelohnung (alles geschafft)</b><div style="height:6px"></div>${ri('total', 'Große Belohnung')}
     ${goalMode(ym) === 'full' ? '<button class="btn btn-sec" onclick="resetMonth()">Auf Plan zurücksetzen</button>' : ''}</div>
     ${wishCard()}
@@ -354,8 +356,7 @@ function vGoals() {
     <div class="row"><select id="ncMin">${opt([0, 10, 15, 20, 30, 45, 60], 30)}</select><span style="font-size:.74rem;color:var(--muted);width:100%">Minuten pro Einheit/Stück · Anzahl pro Monat</span></div>
     <button class="btn" onclick="addCat()">Kategorie hinzufügen</button></div>
     <div class="card"><b>💾 Backup</b><div style="font-size:.78rem;color:var(--muted);margin:4px 0 8px">Zuletzt: ${new Date(state.lastBackup).toLocaleDateString('de-DE')}</div>
-    <button class="btn" onclick="shareBackup()">Backup teilen / speichern</button><div style="height:8px"></div><button class="btn btn-sec" onclick="exportData()">Als Datei herunterladen</button><div style="height:8px"></div><input type="file" accept=".json" onchange="importData(this)"></div>
-    <div class="card"><b>🧹 Testdaten</b><div style="font-size:.78rem;color:var(--muted);margin:4px 0 8px">Löscht alle Einträge aus Nov 2026 (Testmonat).</div><button class="btn btn-sec" onclick="clearTest()">Testdaten löschen</button></div>`;
+    <button class="btn" onclick="shareBackup()">Backup teilen / speichern</button><div style="height:8px"></div><button class="btn btn-sec" onclick="exportData()">Als Datei herunterladen</button><div style="height:8px"></div><input type="file" accept=".json" onchange="importData(this)"></div>`;
 }
 
 
@@ -374,7 +375,7 @@ const prevYm = ym => { const [y, m] = ym.split('-').map(Number); return m === 1 
 function planPtsMonth(ym) {
   const b = PLAN[ym] || PLAN['2027-12']; let p = 0;
   for (const c of DEFCATS) {
-    if (isFilm(c) || (c.from && c.from > ym)) continue;
+    if (c.from && c.from > ym) continue; if (c.day) { p += (b.t[c.id] ?? c.defCount ?? 0) * 6; continue; } if (isFilm(c)) continue;
     const t = b.t[c.id] ?? c.defCount ?? 0, d = c.kind === 'pc' ? c.pcMin : (baseDur(c.id, ym) ?? c.defMin ?? 30);
     p += t * d / PTS_MIN * (isWrite(c) ? 2 : 1);
   }
@@ -434,7 +435,7 @@ function prioCard(ym) {
 
 /* ---- Punkte ---- */
 function logPts(l) {
-  const c = state.cats.find(x => x.id === l.cat); if (!c || isFilm(c)) return 0;
+  const c = state.cats.find(x => x.id === l.cat); if (!c) return 0; if (c.day) return 6; if (isFilm(c)) return 0;
   return (l.m || 0) / PTS_MIN * (isPrio(l.date.slice(0, 7), c) ? 2 : 1);
 }
 const ptsOn = ds => state.logs.reduce((s, l) => l.date === ds ? s + logPts(l) : s, 0) + (state.weights[ds] ? 2 : 0);
@@ -488,6 +489,7 @@ function initFx() {
 /* ---- Eintragen mit Effekten ---- */
 function doLog(cat, m, w) {
   const c = state.cats.find(x => x.id === cat); if (!(m >= 0) || (m === 0 && c.kind !== 'pc')) return;
+  if (c.day && state.logs.some(l => l.date === activeDate().ds && l.cat === cat)) { toast('Für diesen Tag schon eingetragen ✔'); return; }
   if (w === undefined) { const e = $('#mw'); w = e ? parseInt(e.value) || 0 : 0; }
   const ds = activeDate().ds, ym = ds.slice(0, 7); ensureApp(ym);
   const p0 = totalPts(), l0 = levelOf(p0), n0 = cnt(ym, cat), all0 = monthStats(ym).all, s0 = streaks().cur;
@@ -550,6 +552,7 @@ function avgMins() {
 }
 const hm = m => `${Math.floor(m / 60)}:${pad(Math.round(m % 60))} Std.`;
 function planCard(a) {
+  if (Number(a.ds.slice(8)) < 10) return `<div class="card"><b>📅 Tagesvorschlag</b><div style="font-size:.8rem;color:var(--muted);margin-top:4px">Kommt ab dem 10. des Monats. Bis dahin sammelt die App deinen Stand.</div></div>`;
   const P = dayPlan(a.ds), have = minsOn(a.ds), dd = lDays();
   if (P.off) return `<div class="card"><b>${isOff(a.ds) ? '😴 Freier Tag' : '🤒 Gute Besserung'}</b><div style="font-size:.8rem;color:var(--muted);margin-top:4px">Kein Plan und keine Pflicht heute – deine Serie bleibt erhalten. Wenn du trotzdem etwas machst, zählt es normal.</div></div>`;
   const row = it => {
@@ -585,7 +588,7 @@ function rankDetail() {
 /* ---- Schreibstatistik ---- */
 function writeStreak() {
   const t = getBerlinDate().ds; let run = 0, best = 0;
-  for (let ds = '2026-11-01'; ds <= t; ds = addDays(ds, 1)) {
+  for (let ds = '2026-12-01'; ds <= t; ds = addDays(ds, 1)) {
     if (state.dayStatus[ds] === 'sick') continue;
     const w = state.logs.some(l => l.date === ds && l.m > 0 && (state.cats.find(c => c.id === l.cat) || {}).wtime);
     if (w) run++; else if (!(state.freeDays[ds] || ds === t)) run = 0;
@@ -610,11 +613,11 @@ function writeStats() {
 /* ---- Heute ---- */
 function vToday() {
   const a = activeDate(), { eff } = getEffectiveTargets(a.ym, state), cfg = getMonthConfig(a.ym, state);
-  let h = reportBanner() + aiCard() + remindCard() + planCard(a) + motivHtml(a) + rankCard() + coachHtml(a) + `<div class="card"><div class="row" style="margin:0"><b>⚖️ Gewicht (kg)</b><span style="width:42%"><input type="number" step="0.1" inputmode="decimal" placeholder="z. B. 102.4" value="${state.weights[a.ds] || ''}" onchange="setW(this.value)"></span></div></div><div class="grid">`;
+  let h = reportBanner() + aiCard() + adjCard() + remindCard() + planCard(a) + motivHtml(a) + rankCard() + coachHtml(a) + `<div class="card"><div class="row" style="margin:0"><b>⚖️ Gewicht (kg)</b><span style="width:42%"><input type="number" step="0.1" inputmode="decimal" placeholder="z. B. 102.4" value="${state.weights[a.ds] || ''}" onchange="setW(this.value)"></span></div></div><div class="grid">`;
   for (const c of CATS) {
     const n = cnt(a.ym, c.id), t = eff[c.id], tl = state.logs.filter(l => l.date === a.ds && l.cat === c.id), mins = tl.reduce((s, l) => s + (l.m || 0), 0);
     const done = t > 0 && n >= t, p = t ? Math.min(100, n / t * 100) : 0;
-    const sub = c.kind === 'pc' ? (c.pcMin ? `1 Stück · ${c.pcMin} Min.` : '1 Stück') : `${cfg.d[c.id]} Min. pro Einheit`;
+    const sub = c.kind === 'pc' ? (c.pcMin ? `1 Stück · ${c.pcMin} Min.` : c.day ? 'Tag erfüllt · 6 Punkte' : '1 Stück') : `${cfg.d[c.id]} Min. pro Einheit`;
     h += `<div class="task-card ${done ? 'done' : ''}"><div class="task-top"><span class="task-icon">${c.icon}</span><button class="minus-btn" onclick="remLog('${c.id}')">−</button></div>
       <div class="task-title">${esc(c.name)}${isPrio(a.ym, c) ? ' ⭐' : ''}</div><div class="task-sub">${sub}${tl.length ? ` · heute ${c.kind === 'pc' ? tl.length + '×' : mins + ' Min.'}` : ''}</div>
       <div class="prog-bg"><div class="prog-fill" style="width:${p}%"></div></div>
@@ -784,7 +787,7 @@ function setDayType(ds, k) {
 
 function streaks() {
   const t = getBerlinDate().ds; let run = 0, best = 0;
-  for (let ds = '2026-11-01'; ds <= t; ds = addDays(ds, 1)) {
+  for (let ds = '2026-12-01'; ds <= t; ds = addDays(ds, 1)) {
     if (isSick(ds) || isOff(ds)) continue;
     if (dayHit(ds)) run++; else if (ds !== t) run = 0;
     best = Math.max(best, run);
@@ -793,7 +796,7 @@ function streaks() {
 }
 function writeStreak() {
   const t = getBerlinDate().ds; let run = 0, best = 0;
-  for (let ds = '2026-11-01'; ds <= t; ds = addDays(ds, 1)) {
+  for (let ds = '2026-12-01'; ds <= t; ds = addDays(ds, 1)) {
     if (isSick(ds) || isOff(ds)) continue;
     const w = state.logs.some(l => l.date === ds && l.m > 0 && (state.cats.find(c => c.id === l.cat) || {}).wtime);
     if (w) run++; else if (ds !== t) run = 0;
@@ -886,8 +889,8 @@ function aiCfg() {
 const aiSave = c => localStorage.setItem(AIK, JSON.stringify(c));
 let aiBusy = false, ideaList = [], ideaSel = new Set();
 const mdLite = t => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>');
-const aiLabel = (k, id) => k === 'day' ? `${id.slice(8)}.${id.slice(5, 7)}.` : k === 'week' ? `Woche ab ${id.slice(8)}.${id.slice(5, 7)}.` : lbl(id);
-const AI_TITLE = { day: 'Tagesbericht', week: 'Wochenbericht', month: 'Monatsbericht' };
+const aiLabel = (k, id) => k === 'year' ? id : k === 'day' ? `${id.slice(8)}.${id.slice(5, 7)}.` : k === 'week' ? `Woche ab ${id.slice(8)}.${id.slice(5, 7)}.` : lbl(id);
+const AI_TITLE = { week: 'Wochenbericht', month: 'Monatsbericht', year: 'Jahresbericht' };
 const AI_SYS = 'Du bist der persönliche Coach in der App "Road to Glory". Der Nutzer trackt Training, Schreiben (sein Hauptziel), Lesen, Ordnung und Gewicht und arbeitet mit Monatszielen. Schreibe auf Deutsch in der Du-Form, motivierend aber ehrlich und konkret. Nutze NUR die gelieferten Daten und erfinde nichts. Gib keine Diät-, Ernährungs- oder Medizinratschläge. Verwende keine Markdown-Überschriften, höchstens **fett** für Schlüsselbegriffe und einzelne Emojis. Halte dich an die gewünschte Länge.';
 
 function aiErr(s, j) { const m = (j && j.error && j.error.message) || ''; return s === 401 ? 'Schlüssel ungültig oder abgelaufen.' : s === 402 ? 'OpenRouter-Guthaben aufgebraucht oder Limit erreicht.' : s === 429 ? 'Zu viele Anfragen – bitte kurz warten.' : `Fehler ${s}${m ? ': ' + m : ''}`; }
@@ -1044,6 +1047,117 @@ function showIdeas() {
 }
 function toggleIdea(i) { if (ideaSel.has(i)) ideaSel.delete(i); else ideaSel.add(i); showIdeas(); }
 function addIdeas() { const n = ideaSel.size; ideaList.forEach((x, i) => { if (ideaSel.has(i)) state.wish.push({ id: rid(), text: x.text, size: x.size }); }); closeModal(); save(); toast(`${n} Ideen übernommen.`); }
+
+
+/* ===== Update 5: Gewicht-Graphen, Historie, Folgemonat-Anpassung, Jahresbericht ===== */
+function lineChart(o) {
+  const W = 340, H = 170, L = 34, R = 10, T = 10, B = 22, ys = o.pts.map(p => p.y).concat((o.tg || []).map(p => p.y));
+  if (!o.pts.length) return '<div style="font-size:.8rem;color:var(--muted);margin:8px 0">Noch keine Gewichtseinträge.</div>';
+  let lo = Math.floor(Math.min(...ys) - 0.5), hi = Math.ceil(Math.max(...ys) + 0.5); if (hi - lo < 2) hi = lo + 2;
+  const X = x => L + (x - o.xmin) / Math.max(1, o.xmax - o.xmin) * (W - L - R), Y = y => T + (hi - y) / (hi - lo) * (H - T - B);
+  let s = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto" role="img" aria-label="${o.label}">`;
+  for (let i = 0; i <= 4; i++) { const v = lo + (hi - lo) * i / 4; s += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--border)" stroke-width="1"/><text x="${L - 4}" y="${Y(v) + 3}" font-size="9" text-anchor="end" fill="var(--muted)">${v.toFixed(1).replace('.0', '')}</text>`; }
+  (o.xl || []).forEach(t => { s += `<text x="${X(t.x)}" y="${H - 6}" font-size="9" text-anchor="middle" fill="var(--muted)">${t.t}</text>`; });
+  if (o.tg && o.tg.length) s += `<polyline fill="none" stroke="var(--accent)" stroke-width="1.5" stroke-dasharray="4 3" points="${o.tg.map(p => `${X(p.x)},${Y(p.y)}`).join(' ')}"/>`;
+  if (o.pts.length > 1) s += `<polyline fill="none" stroke="var(--primary)" stroke-width="2" stroke-linejoin="round" points="${o.pts.map(p => `${X(p.x)},${Y(p.y)}`).join(' ')}"/>`;
+  s += o.pts.map(p => `<circle cx="${X(p.x)}" cy="${Y(p.y)}" r="3" fill="var(--primary)"><title>${p.l}: ${p.y} kg</title></circle>`).join('');
+  return s + '</svg><div style="font-size:.7rem;color:var(--muted)">━ Gewicht &nbsp; ┅ Zielgewicht</div>';
+}
+function weightMonthCard(ym) {
+  const dim = new Date(Number(ym.slice(0, 4)), Number(ym.slice(5)), 0).getDate(), tw = getMonthConfig(ym, state).w;
+  const ks = Object.keys(state.weights).filter(d => d.startsWith(ym)).sort();
+  const pts = ks.map(d => ({ x: Number(d.slice(8)), y: state.weights[d], l: d.slice(8) + '.' + d.slice(5, 7) + '.' }));
+  const xl = [1, 8, 15, 22, dim].map(x => ({ x, t: x })), rows = ks.map((d, i) => {
+    const w = state.weights[d], df = i ? w - state.weights[ks[i - 1]] : null;
+    return `<tr><td>${d.slice(8)}.${d.slice(5, 7)}.</td><td>${Number(w).toFixed(1)} kg</td><td style="color:${df === null ? 'var(--muted)' : df > 0 ? 'var(--bad)' : 'var(--good)'}">${df === null ? '–' : (df > 0 ? '+' : '') + df.toFixed(1)}</td><td>${(w - tw > 0 ? '+' : '') + (w - tw).toFixed(1)}</td></tr>`;
+  }).join('');
+  return `<div class="card"><b>⚖️ Gewichtsverlauf</b>${lineChart({ pts, tg: [{ x: 1, y: tw }, { x: dim, y: tw }], xmin: 1, xmax: dim, xl, label: 'Gewichtsverlauf ' + ym })}
+    ${ks.length ? `<table class="wt"><tr><th>Tag</th><th>Gewicht</th><th>zum Vortag</th><th>zum Ziel</th></tr>${rows}</table>` : ''}</div>`;
+}
+function weightYearChart(months) {
+  const pts = [], tg = []; months.forEach((ym, i) => { const w = weightOf(ym); tg.push({ x: i + 1, y: getMonthConfig(ym, state).w }); if (w) pts.push({ x: i + 1, y: w, l: lbl(ym) }); });
+  return lineChart({ pts, tg, xmin: 1, xmax: Math.max(2, months.length), xl: months.map((ym, i) => ({ x: i + 1, t: MN[Number(ym.slice(5)) - 1].slice(0, 1) })), label: 'Gewicht pro Monat' });
+}
+
+/* ---- Folgemonat anpassen (ab dem 25.) ---- */
+function adjState(nx) { state.adj = state.adj || {}; return (state.adj[nx] = state.adj[nx] || { done: {}, ai: {}, asked: 0 }); }
+function adjCands() {
+  const t = getBerlinDate(); if (Number(t.ds.slice(8)) < 25) return null;
+  const ym = t.ym, nx = nextYm(), A = adjState(nx), cN = getMonthConfig(nx, state), g = getEffectiveTargets(ym, state), out = [];
+  for (const c of state.cats) {
+    if (!active(c, ym) || !active(c, nx)) continue; const tg = g.eff[c.id]; if (!(tg > 0)) continue;
+    const n = Math.floor(cnt(ym, c.id)); if (!(n > tg)) continue;
+    const cur = cN.t[c.id], over = n - tg; let to = cur + over, why = `Du hast ${n} statt ${tg} geschafft.`;
+    const o = A.ai[c.id]; if (o && o.to > cur) { to = o.to; why = o.why || why; }
+    out.push({ k: c.id, name: c.name, icon: c.icon, n, t: tg, cur, to, why, over });
+  }
+  const lw = lastWeight(), wN = cN.w;
+  if (lw && lw <= wN) { let to = Math.round((lw - 1) * 10) / 10, why = `Du wiegst schon ${lw.toFixed(1)} kg, das Ziel für ${lbl(nx)} ist ${wN}.`; const o = A.ai.weight; if (o && o.to < wN) { to = o.to; why = o.why || why; } if (to < wN) out.push({ k: 'weight', name: 'Zielgewicht', icon: '⚖️', cur: wN, to, why, w: lw }); }
+  return { nx, items: out.filter(x => A.done[x.k] === undefined), A };
+}
+function adjApply(k) {
+  const r = adjCands(); if (!r) return; const it = r.items.find(x => x.k === k); if (!it) return;
+  if (k === 'weight') state.customWeights[r.nx] = it.to; else { state.customTargets[r.nx] = state.customTargets[r.nx] || {}; state.customTargets[r.nx][k] = it.to; }
+  r.A.done[k] = it.to; save(); toast(`${it.name}: ${it.cur} → ${it.to} für ${lbl(r.nx)} übernommen.`);
+}
+function adjDismiss(k) { const r = adjCands(); if (!r) return; r.A.done[k] = -1; save(); }
+async function adjAI() {
+  const r = adjCands(); if (!r || aiBusy) return; const cf = aiCfg(); if (!cf.key) { toast('Erst den Schlüssel unter Ziele → KI-Auswertung eintragen.'); return; }
+  const its = r.items.filter(x => x.k !== 'weight' || cf.sendWeight); if (!its.length) return;
+  const lines = its.map(x => x.k === 'weight' ? `id=weight: aktuelles Gewicht ${x.w} kg, geplantes Ziel ${x.cur} kg` : `id=${x.k} (${x.name}): Monatsziel ${x.t}, geschafft ${x.n}, geplantes Ziel nächster Monat ${x.cur}`).join('\n');
+  const user = `Der Monat ${lbl(getBerlinDate().ym)} geht zu Ende. Bei diesen Punkten hat der Nutzer sein Ziel übertroffen:\n${lines}\n\nAufgabe: Schlage für ${lbl(r.nx)} neue Ziele vor. Regeln: Nur Erhöhungen über dem geplanten Ziel (ganze Zahlen); beim Gewicht nur ein niedrigeres Ziel (höchstens 1,5 kg unter dem aktuellen Gewicht). Wähle je Punkt sinnvoll zwischen halber und voller Überleistung. Antworte AUSSCHLIESSLICH mit einem JSON-Array im Format [{"id":"…","to":Zahl,"why":"max. 14 Wörter"}].`;
+  aiBusy = true; render();
+  try {
+    const res = await aiCall(AI_SYS, user, 700), m = /\[[\s\S]*\]/.exec(res.text); let a = []; try { a = JSON.parse(m ? m[0] : '[]'); } catch (e) { a = []; }
+    let n = 0; if (Array.isArray(a)) a.forEach(x => {
+      const it = its.find(i => i.k === (x && x.id)), to = Number(x && x.to); if (!it || !Number.isFinite(to)) return;
+      if (it.k === 'weight' ? (to < it.cur && to >= it.cur - 5) : (Number.isInteger(to) && to > it.cur && to <= it.cur * 2 + 5)) { r.A.ai[it.k] = { to: it.k === 'weight' ? Math.round(to * 10) / 10 : to, why: String(x.why || '').slice(0, 120) }; n++; }
+    });
+    r.A.asked = 1; aiBusy = false; save(); toast(n ? `KI-Vorschläge für ${n} Punkte erhalten.` : 'Keine verwertbare KI-Antwort – die Standard-Vorschläge bleiben.');
+  } catch (e) { aiBusy = false; render(); toast('⚠️ ' + e.message); }
+}
+function adjCard() {
+  const r = adjCands(); if (!r || !r.items.length) return '';
+  const cf = aiCfg();
+  return `<div class="card"><b>📈 Folgemonat anpassen · ${lbl(r.nx)}</b><div style="font-size:.76rem;color:var(--muted);margin:3px 0 8px">Hier hast du dein Ziel übertroffen. Jeder Vorschlag lässt sich einzeln übernehmen.</div>
+    ${r.items.map(x => `<div class="mot" style="display:flex;gap:8px;align-items:center;justify-content:space-between"><span>${x.icon} <b>${esc(x.name)}</b> ${x.cur} → <b>${x.to}</b><br><small style="color:var(--muted)">${esc(x.why)}</small></span><span style="display:flex;gap:6px"><button class="btn" style="width:auto;padding:6px 10px" onclick="adjApply('${x.k}')">Ja</button><button class="minus-btn" onclick="adjDismiss('${x.k}')">✕</button></span></div>`).join('')}
+    ${cf.key && !r.A.asked && !aiBusy ? '<button class="btn btn-sec" style="margin-top:6px" onclick="adjAI()">🤖 KI-Vorschläge holen</button>' : ''}</div>`;
+}
+
+/* ---- KI: Jahresbericht, kein Tagesbericht mehr ---- */
+function yearData(y) {
+  const ks = Object.keys(state.reports).filter(k => k.startsWith(y)).sort(), cf = aiCfg(), cats = {};
+  ks.forEach(k => state.reports[k].cats.forEach(c => { const o = cats[c.name] = cats[c.name] || { n: 0, t: 0 }; o.n += c.n; o.t += c.t; }));
+  const ws = Object.keys(state.weights).filter(d => d.startsWith(y)).sort();
+  return lines([`Jahr ${y}: ${ks.length} Monatsberichte`, ...ks.map(k => { const r = state.reports[k]; return `${lbl(k)}: ${r.pct} %, ${r.hrs.toFixed(0)} Std., ${r.words} Wörter, ${r.pts || 0} Punkte, beste Serie ${r.streak}, ${r.all ? 'alle Ziele geschafft' : 'nicht alle Ziele'}`; }),
+    'Summe je Kategorie (geschafft/Ziel): ' + Object.keys(cats).map(n => `${n} ${fmt(cats[n].n)}/${cats[n].t}`).join('; '), `Rang: ${lvName(levelOf(totalPts()))}`,
+    cf.sendWeight && ws.length ? `Gewicht: Start ${state.weights[ws[0]]} kg, Ende ${state.weights[ws[ws.length - 1]]} kg, niedrigster ${Math.min(...ws.map(d => state.weights[d]))} kg` : '']);
+}
+function buildPrompt(k, id) {
+  if (k === 'week') return { user: `${weekData(id)}\n\nAufgabe: Schreibe den Wochenbericht (max. 170 Wörter): Highlights, Lücken und ein konkreter Plan für die kommende Woche mit Tagen und Kategorien.`, max: 600 };
+  if (k === 'year') return { user: `${yearData(id)}\n\nAufgabe: Schreibe den Jahresbericht (max. 320 Wörter): Gesamtbilanz, stärkste und schwächste Bereiche, Entwicklung über die Monate, drei konkrete Ziele für das nächste Jahr und ein kurzer Zuspruch.`, max: 1000 };
+  return { user: `${monthData(id)}\n\nAufgabe: Schreibe den Monatsbericht (max. 230 Wörter): Einordnung, 2–3 Ursachen aus den Daten, drei konkrete Empfehlungen für den nächsten Monat inklusive Zielzahlen (z. B. "Rudern von 8 auf 6") und ein kurzer Zuspruch.`, max: 800 };
+}
+function aiPending() {
+  const c = aiCfg(), t = getBerlinDate(), out = []; if (!c.key) return out;
+  const dow = new Date(t.ds + 'T12:00:00').getDay(), sinceMon = (dow + 6) % 7;
+  if (sinceMon <= 2) { const ws = addDays(weekStart(t.ds), -7); if (ws >= '2026-11-30' && !state.ai.week[ws] && !state.aiSkip['w' + ws] && state.logs.some(l => l.date >= ws && l.date <= addDays(ws, 6))) out.push({ k: 'week', id: ws }); }
+  const d = Number(t.ds.slice(8)), pm = prevYm(t.ym);
+  if (d >= 2 && d <= 10 && state.reports[pm] && !state.ai.month[pm] && !state.aiSkip['m' + pm]) out.push({ k: 'month', id: pm });
+  const py = String(Number(t.year) - 1);
+  if (t.ds.slice(5, 7) === '01' && d >= 2 && d <= 10 && Object.keys(state.reports).some(k => k.startsWith(py)) && !state.ai.year[py] && !state.aiSkip['y' + py]) out.push({ k: 'year', id: py });
+  return out;
+}
+function aiSkipItem(k, id) { state.aiSkip[({ week: 'w', month: 'm', year: 'y' })[k] + id] = 1; save(); }
+
+/* ---- Historie: Jahresberichte, Monatsberichte, Wochenübersicht ---- */
+function aiBlock(k, id) { const r = state.ai[k] && state.ai[k][id]; return r ? `<div style="margin-top:10px"><b>🤖 KI-Auswertung</b><div class="aitext">${mdLite(r.text)}</div><div style="font-size:.7rem;color:var(--muted)">${esc(r.model)}</div></div>` : ''; }
+function vHist() {
+  const ys = Object.keys(state.ai.year).sort().reverse(), ws = Object.keys(state.ai.week).sort().reverse();
+  const yr = ys.length ? ys.map(y => `<details style="margin-top:8px"><summary style="font-size:.9rem"><b>Jahr ${y}</b></summary>${aiBlock('year', y)}</details>`).join('') : '<div style="font-size:.8rem;color:var(--muted);margin-top:6px">Der erste Jahresbericht (2026) erscheint Anfang Januar 2027, sobald du ihn bestätigst.</div>';
+  const wk = ws.length ? ws.map(id => `<details style="margin-top:8px"><summary style="font-size:.86rem">Woche ${id.slice(8)}.${id.slice(5, 7)}. – ${addDays(id, 6).slice(8)}.${addDays(id, 6).slice(5, 7)}.</summary>${aiBlock('week', id)}</details>`).join('') : '<div style="font-size:.8rem;color:var(--muted);margin-top:6px">Noch keine Wochenübersicht. Sie wird montags angeboten.</div>';
+  return `<div class="card"><b>🏆 Jahresberichte</b>${yr}</div><div class="sec">📅 Monatsberichte</div>${vHistBase()}<div class="card"><b>🗓️ Wochenübersichten</b>${wk}</div>`;
+}
 
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js');

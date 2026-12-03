@@ -1,18 +1,17 @@
 const PLAN = {
-  '2026-11': { label: 'Nov 2026 (Test)', w: 103, t: { bike:1, row:1, dumb:1, band:1, w_short:1, w_day:0, w_we:0, book:1, manga:1, movie:1, clean:1 } },
-  '2026-12': { label: 'Dez 2026', w: 102, t: { bike:10, row:7, dumb:9, band:9, w_short:4, w_day:18, w_we:6, book:10, manga:10, movie:5, clean:9 } },
-  '2027-01': { label: 'Jan 2027', w: 101, t: { bike:11, row:8, dumb:9, band:9, w_short:4, w_day:18, w_we:6, book:12, manga:12, movie:6, clean:9 } },
-  '2027-02': { label: 'Feb 2027', w: 100, t: { bike:12, row:9, dumb:12, band:12, w_short:4, w_day:18, w_we:6, book:15, manga:15, movie:6, clean:12 } },
-  '2027-03': { label: 'Mär 2027', w: 99, t: { bike:13, row:5, dumb:13, band:13, w_short:4, w_day:18, w_we:6, book:15, manga:20, movie:6, clean:13 } },
-  '2027-04': { label: 'Apr 2027', w: 98, t: { bike:14, row:6, dumb:13, band:13, w_short:4, w_day:18, w_we:6, book:20, manga:25, movie:6, clean:13 } },
-  '2027-05': { label: 'Mai 2027', w: 97, t: { bike:15, row:7, dumb:17, band:17, w_short:4, w_day:18, w_we:6, book:20, manga:30, movie:7, clean:17 } },
-  '2027-06': { label: 'Jun 2027', w: 96, t: { bike:10, row:8, dumb:13, band:13, w_short:4, w_day:18, w_we:6, book:25, manga:35, movie:7, clean:17 } },
-  '2027-07': { label: 'Jul 2027', w: 95, t: { bike:12, row:9, dumb:13, band:13, w_short:4, w_day:18, w_we:6, book:25, manga:35, movie:7, clean:17 } },
-  '2027-08': { label: 'Aug 2027', w: 94, t: { bike:14, row:5, dumb:13, band:13, w_short:4, w_day:18, w_we:6, book:25, manga:35, movie:8, clean:17 } },
-  '2027-09': { label: 'Sep 2027', w: 93, t: { bike:15, row:6, dumb:13, band:13, w_short:4, w_day:18, w_we:6, book:25, manga:35, movie:8, clean:17 } },
-  '2027-10': { label: 'Okt 2027', w: 92, t: { bike:10, row:7, dumb:13, band:13, w_short:4, w_day:18, w_we:6, book:25, manga:35, movie:8, clean:17 } },
-  '2027-11': { label: 'Nov 2027', w: 91, t: { bike:13, row:8, dumb:13, band:13, w_short:4, w_day:18, w_we:6, book:25, manga:35, movie:8, clean:17 } },
-  '2027-12': { label: 'Dez 2027', w: 90, t: { bike:15, row:9, dumb:13, band:13, w_short:4, w_day:18, w_we:6, book:25, manga:35, movie:8, clean:17 } }
+  '2026-12': { label: 'Dez 2026', w: 102, t: { bike:10, row:7, dumb:9, band:9, w_short:4, w_day:18, w_we:6, book:10, manga:10, movie:5, clean:9, zero:8, kcal:14 } },
+  '2027-01': { label: 'Jan 2027', w: 101, t: { bike:11, row:8, dumb:9, band:9, w_short:4, w_day:18, w_we:6, book:12, manga:12, movie:6, clean:9, zero:8, kcal:14 } },
+  '2027-02': { label: 'Feb 2027', w: 100, t: { bike:12, row:9, dumb:12, band:12, w_short:4, w_day:18, w_we:6, book:15, manga:15, movie:6, clean:12, zero:8, kcal:14 } },
+  '2027-03': { label: 'Mär 2027', w: 99, t: { bike:13, row:5, dumb:13, band:13, w_short:4, w_day:18, w_we:6, book:15, manga:20, movie:6, clean:13, zero:8, kcal:14 } },
+  '2027-04': { label: 'Apr 2027', w: 98, t: { bike:14, row:6, dumb:13, band:13, w_short:4, w_day:18, w_we:6, book:20, manga:25, movie:6, clean:13, zero:8, kcal:14 } },
+  '2027-05': { label: 'Mai 2027', w: 97, t: { bike:15, row:7, dumb:17, band:17, w_short:4, w_day:18, w_we:6, book:20, manga:30, movie:7, clean:17, zero:8, kcal:14 } },
+  '2027-06': { label: 'Jun 2027', w: 96, t: { bike:10, row:8, dumb:13, band:13, w_short:4, w_day:18, w_we:6, book:25, manga:35, movie:7, clean:17, zero:8, kcal:14 } },
+  '2027-07': { label: 'Jul 2027', w: 95, t: { bike:12, row:9, dumb:13, band:13, w_short:4, w_day:18, w_we:6, book:25, manga:35, movie:7, clean:17, zero:8, kcal:14 } },
+  '2027-08': { label: 'Aug 2027', w: 94, t: { bike:14, row:5, dumb:13, band:13, w_short:4, w_day:18, w_we:6, book:25, manga:35, movie:8, clean:17, zero:8, kcal:14 } },
+  '2027-09': { label: 'Sep 2027', w: 93, t: { bike:15, row:6, dumb:13, band:13, w_short:4, w_day:18, w_we:6, book:25, manga:35, movie:8, clean:17, zero:8, kcal:14 } },
+  '2027-10': { label: 'Okt 2027', w: 92, t: { bike:10, row:7, dumb:13, band:13, w_short:4, w_day:18, w_we:6, book:25, manga:35, movie:8, clean:17, zero:8, kcal:14 } },
+  '2027-11': { label: 'Nov 2027', w: 91, t: { bike:13, row:8, dumb:13, band:13, w_short:4, w_day:18, w_we:6, book:25, manga:35, movie:8, clean:17, zero:8, kcal:14 } },
+  '2027-12': { label: 'Dez 2027', w: 90, t: { bike:15, row:9, dumb:13, band:13, w_short:4, w_day:18, w_we:6, book:25, manga:35, movie:8, clean:17, zero:8, kcal:14 } }
 };
 /* ===== Runde 1: Kategorien, Dauer pro Monat, Jahre bis 2029 ===== */
 const MN = ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
@@ -34,11 +33,13 @@ const DEFCATS = [
   { id:'book', name:'Buch lesen', icon:'📚', kind:'min' },
   { id:'manga', name:'Manga lesen', icon:'💬', kind:'pc', pcMin:10 },
   { id:'movie', name:'Film Sammlung', icon:'🎬', kind:'pc', pcMin:0 },
-  { id:'clean', name:'Aufräumen', icon:'💿', kind:'min' }
+  { id:'clean', name:'Aufräumen', icon:'💿', kind:'min' },
+  { id:'zero', name:'0 €-Tag', icon:'💸', kind:'pc', pcMin:0, day:true, from:'2026-12' },
+  { id:'kcal', name:'Unter 2000 kcal', icon:'🥗', kind:'pc', pcMin:0, day:true, from:'2026-12' }
 ];
 let CATS = [];
 const active = (c, ym) => (!c.from || c.from <= ym) && (!c.to || ym <= c.to);
-function allMonths() { const r = []; for (let y = 2026; y <= 2029; y++) for (let m = 1; m <= 12; m++) { const k = `${y}-${String(m).padStart(2,'0')}`; if (k >= '2026-11') r.push(k); } return r; }
+function allMonths() { const r = []; for (let y = 2026; y <= 2029; y++) for (let m = 1; m <= 12; m++) { const k = `${y}-${String(m).padStart(2,'0')}`; if (k >= '2026-12') r.push(k); } return r; }
 function lbl(ym) { if (PLAN[ym]) return PLAN[ym].label; const [y, m] = ym.split('-').map(Number); return MN[m - 1].slice(0, 3) + ' ' + y; }
 function baseDur(id, ym) { const a = DUR[id]; if (!a) return null; const i = MK.indexOf(ym); return a[i < 0 ? (ym < '2026-12' ? 0 : 12) : i]; }
 function getMonthConfig(ym, st) {
@@ -57,10 +58,9 @@ function getEffectiveTargets(ym, st) {
 function getCoachAdvice(ym, today, st) {
   const [y, m, d] = today.split('-').map(Number);
   const cur = `${y}-${String(m).padStart(2,'0')}`;
-  if (ym === '2026-11') return { mode: 'test', text: 'Testphase aktiv – sammle erste Klicks. Ab 10. Dez startet die echte Analyse.' };
   if (ym === '2026-12' && cur === '2026-12' && d <= 10) return { mode: 'collect', text: `Datensammlung (Tag ${d}/10) – zieh durch, ab 11. Dez folgt die Auswertung.` };
   const pd = new Date(y, m - 2, 1);
   const pym = `${pd.getFullYear()}-${String(pd.getMonth()+1).padStart(2,'0')}`;
-  if (ym === cur && d <= 10 && pym >= '2026-11') return { mode: 'prev', evalYm: pym, text: `Vormonats-Check (${pym}): Prüfe deine Ziele anhand des letzten Monats.` };
+  if (ym === cur && d <= 10 && pym >= '2026-12') return { mode: 'prev', evalYm: pym, text: `Vormonats-Check (${pym}): Prüfe deine Ziele anhand des letzten Monats.` };
   return { mode: 'live', evalYm: ym, text: 'Laufende Monats-Analyse: Vergleicht deinen Stand mit dem Kalendertag.' };
 }
