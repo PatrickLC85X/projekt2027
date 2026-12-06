@@ -230,7 +230,7 @@ function makeReport(ym) {
     return { name: c.name, icon: c.icon, n, t, rec, hrs: L.reduce((s, l) => s + (l.m || 0), 0) / 60 };
   });
   const rew = ['total', 'weight', ...CATS.map(c => c.id)].map(k => ({ k, text: rw(ym, k).text, ok: unlocked(ym, k) })).filter(r => r.text);
-  state.reports[ym] = { reise: reiseStage(ym), over: ovEntries(ym).map(e => ({ n: e.name, l: ovOf(e.ratio) })).filter(x => x.l), pct: ms.pct, all: ms.all, cats, w, tw, rew, words: state.logs.filter(l => l.date.startsWith(ym)).reduce((s, l) => s + (l.w || 0), 0), streak: streaks().best, pts: Math.round(monthPts(ym)), hrs: cats.reduce((s, x) => s + x.hrs, 0) };
+  state.reports[ym] = { reise: reiseStage(ym), over: ovEntries(ym).map(e => ({ n: e.name, l: e.l })).filter(x => x.l), pct: ms.pct, all: ms.all, cats, w, tw, rew, words: state.logs.filter(l => l.date.startsWith(ym)).reduce((s, l) => s + (l.w || 0), 0), streak: streaks().best, pts: Math.round(monthPts(ym)), hrs: cats.reduce((s, x) => s + x.hrs, 0) };
 }
 function checkReports() {
   const cut = getBerlinDate(-1).ym; let ch = false;
@@ -1571,7 +1571,7 @@ const RD = ['Unser Zuhause – die Reise beginnt', 'Der erste Schritt ins All', 
 const RC = ['#3b8cff', '#b9c4e0', '#ff8c28', '#78c8e6', '#ff5abe', '#7896ff', '#b478ff', '#78beff', '#ffaa50', '#ff78dc'];
 const RP = [58, 58, 40, 45, 35, 55, 45, 50, 55, 45];
 const reiseOf = pct => { let n = 0; RT.forEach((t, i) => { if (pct >= t) n = i; }); return n + 1; };
-function reiseStage(ym) { if (ym > getBerlinDate().ym) return 0; return Math.max(reiseOf(monthStats(ym).pct), (state.reise || {})[ym] || 0); }
+function reiseStage(ym) { if (ym > getBerlinDate().ym) return 0; return reiseOf(monthStats(ym).pct); }
 function celebrate(n) {
   if (typeof ART === 'undefined' || document.getElementById('celeb')) return;
   const d = document.createElement('div'); d.id = 'celeb'; d.onclick = () => d.remove();
@@ -1580,13 +1580,13 @@ function celebrate(n) {
 }
 function reiseTrack(ym) {
   if (ym !== getBerlinDate().ym) return; const n = reiseOf(monthStats(ym).pct); state.reise = state.reise || {}; state.reiseShown = state.reiseShown || {}; let ch = false;
-  if ((state.reise[ym] || 0) < n) { state.reise[ym] = n; ch = true; }
+  if (state.reise[ym] !== n) { state.reise[ym] = n; ch = true; }
   const sh = state.reiseShown[ym];
-  if (sh === undefined) { state.reiseShown[ym] = n; ch = true; } else if (n > sh) { state.reiseShown[ym] = n; ch = true; if (n > 1) setTimeout(() => celebrate(n), 400); }
+  if (sh === undefined) { state.reiseShown[ym] = n; ch = true; } else if (n > sh) { state.reiseShown[ym] = n; ch = true; if (n > 1) setTimeout(() => celebrate(n), 400); } else if (n < sh) { state.reiseShown[ym] = n; ch = true; }
   if (ch) persist();
 }
 function reiseBanner(ym, compact) {
-  const pct = monthStats(ym).pct, n = Math.max(reiseOf(pct), (state.reise || {})[ym] || 0), has = typeof ART !== 'undefined', col = RC[n - 1], pp = Math.min(100, pct);
+  const pct = monthStats(ym).pct, n = reiseOf(pct), has = typeof ART !== 'undefined', col = RC[n - 1], pp = Math.min(100, pct);
   const nx = n < 10 ? `nächste Stufe ${RN[n]} bei ${RT[n]} %` : 'Höchste Stufe erreicht!';
   const dots = RT.map(t => `<span class="rb-d" style="left:${t}%;${t <= pct ? '' : 'opacity:.45'}"></span>`).join('');
   return `<div class="card rb" style="--rc:${col}${has ? '' : ';background:linear-gradient(135deg,#0a1030,#1a2a60)'}" ${compact ? '' : `onclick="goTab('month',3,'${ym}')"`}>${has ? `<div class="rb-bg" style="background-image:url(${ART['r' + n]});background-position:50% ${RP[n - 1]}%"></div>` : ''}<div class="rb-sh"></div>
@@ -1648,25 +1648,27 @@ function etappenKarte() {
     document.head.appendChild(st);
   } catch (e) {}
 })();
-const OV = [null, { n: 'Feuer', i: '🔥', p: 120, b: 10, c: '#ff7a1a' }, { n: 'Blitz', i: '⚡', p: 150, b: 25, c: '#4aa8ff' }, { n: 'Supernova', i: '🌟', p: 200, b: 50, c: '#d24bff' }, { n: 'Galaxie', i: '🌀', p: 300, b: 100, c: '#ff78dc' }];
-const ovOf = r => r >= 3 ? 4 : r >= 2 ? 3 : r >= 1.5 ? 2 : r >= 1.2 ? 1 : 0;
+const OV = [null, { n: 'Feuer', i: '🔥', p: 120, b: 10, c: '#ff7a1a' }, { n: 'Blitz', i: '⚡', p: 140, b: 25, c: '#4aa8ff' }, { n: 'Supernova', i: '🌟', p: 160, b: 50, c: '#d24bff' }, { n: 'Galaxie', i: '🌀', p: 180, b: 75, c: '#ff78dc' }];
+/* Stufe aus Menge n und Monatsziel T: Schwelle = Ziel × Prozent, aufgerundet */
+const ovThr = (T, k) => Math.ceil(T * OV[k].p / 100 - 1e-9);
+const ovLvlN = (n, T) => { if (!(T > 0)) return 0; let l = 0; for (let k = 1; k <= 4; k++) if (n >= ovThr(T, k) - 1e-9) l = k; return l; };
 function ovEntries(ym) {
   const g = getEffectiveTargets(ym, state), cfg = getMonthConfig(ym, state), out = [];
   for (const c of state.cats) {
-    if (!active(c, ym) || c.grp || WK_WRITE.includes(c.id) || c.day || isFilm(c)) continue;
-    const T = g.eff[c.id]; if (!(T > 0)) continue; out.push({ id: c.id, name: c.name, icon: c.icon, ratio: cnt(ym, c.id) / T });
+    if (!active(c, ym) || c.grp || WK_WRITE.includes(c.id)) continue;
+    const T = g.eff[c.id]; if (!(T > 0)) continue; const n = cnt(ym, c.id); out.push({ id: c.id, name: c.name, icon: c.icon, n, T, ratio: n / T, l: ovLvlN(n, T) });
   }
   const wc = WK_WRITE.filter(k => state.cats.some(c => c.id === k && active(c, ym))), tm = wc.reduce((s, k) => s + (g.eff[k] || 0) * (cfg.d[k] || 0), 0);
-  if (tm > 0) { const dn = state.logs.reduce((s, l) => l.date.startsWith(ym) && wc.includes(l.cat) ? s + (l.m || 0) : s, 0); out.push({ id: 'write', name: 'Schreiben gesamt', icon: '✍️', ratio: dn / tm }); }
+  if (tm > 0) { const dn = state.logs.reduce((s, l) => l.date.startsWith(ym) && wc.includes(l.cat) ? s + (l.m || 0) : s, 0); out.push({ id: 'write', name: 'Schreiben gesamt', icon: '✍️', n: dn, T: tm, ratio: dn / tm, l: ovLvlN(dn, tm) }); }
   return out;
 }
 function ovLvlOf(c, ym) {
   ym = ym || activeDate().ym; const T = getEffectiveTargets(ym, state).eff[c.id];
-  if (!(T > 0) || c.day || isFilm(c) || WK_WRITE.includes(c.id)) return 0; return ovOf(cnt(ym, c.id) / T);
+  if (!(T > 0) || WK_WRITE.includes(c.id)) return 0; return ovLvlN(cnt(ym, c.id), T);
 }
 function ovPtsMonth(ym) {
   if (ym < '2026-12' || ym > getBerlinDate().ym) return 0; let p = 0;
-  for (const e of ovEntries(ym)) { const l = ovOf(e.ratio); for (let k = 1; k <= l; k++) p += OV[k].b; } return p;
+  for (const e of ovEntries(ym)) { const l = e.l; for (let k = 1; k <= l; k++) p += OV[k].b; } return p;
 }
 const ovPtsTotal = () => { const cur = getBerlinDate().ym; return allMonths().filter(k => k <= cur).reduce((s, k) => s + ovPtsMonth(k), 0); };
 const ovBadge = c => { const l = ovLvlOf(c); return l ? `<span class="fkb" style="background:${OV[l].c};color:#fff">${OV[l].i} ${OV[l].n}</span>` : ''; };
@@ -1674,26 +1676,26 @@ function celebrateOver(l, e, tries) {
   if (typeof ART === 'undefined') return;
   if (document.getElementById('celeb')) { if ((tries || 0) < 2) setTimeout(() => celebrateOver(l, e, (tries || 0) + 1), 6800); return; }
   const bonus = OV.slice(1, l + 1).reduce((s, o) => s + o.b, 0), d = document.createElement('div'); d.id = 'celeb'; d.onclick = () => d.remove();
-  d.innerHTML = `<div class="cl-bg" style="background-image:url(${ART['o' + l]})"></div><div class="cl-t"><div class="cl-s">${esc(e.name)} · ${Math.round(e.ratio * 100)} % des Monatsziels</div><div class="cl-n">${OV[l].i} ${OV[l].n}!</div><div class="cl-d">Übererfüllung ab ${OV[l].p} % · Bonus +${OV[l].b} Punkte (insgesamt +${bonus})</div><div class="cl-h">Tippen zum Schließen</div></div>`;
+  d.innerHTML = `<div class="cl-bg" style="background-image:url(${ART['o' + l]})"></div><div class="cl-t"><div class="cl-s">${esc(e.name)} · ${Math.round(e.ratio * 100)} % des Monatsziels</div><div class="cl-n">${OV[l].i} ${OV[l].n}!</div><div class="cl-d">Übererfüllung ab ${OV[l].p} % (${ovThr(e.T, l)} von Ziel ${e.T}) · Bonus +${OV[l].b} Punkte (insgesamt +${bonus})</div><div class="cl-h">Tippen zum Schließen</div></div>`;
   document.body.appendChild(d); try { navigator.vibrate && navigator.vibrate([80, 40, 80, 40, 160]); } catch (x) {} setTimeout(() => { if (d.parentNode) d.remove(); }, 6500);
 }
 function overTrack(ym) {
   if (ym !== getBerlinDate().ym) return; state.overShown = state.overShown || {}; let ch = false, best = null;
   for (const e of ovEntries(ym)) {
-    const l = ovOf(e.ratio), k = ym + '|' + e.id, sh = state.overShown[k];
+    const l = e.l, k = ym + '|' + e.id, sh = state.overShown[k];
     if (sh === undefined) { state.overShown[k] = l; ch = true; } else if (l > sh) { state.overShown[k] = l; ch = true; if (!best || l > best.l) best = { l, e }; } else if (l < sh) { state.overShown[k] = l; ch = true; }
   }
   if (ch) persist(); if (best) setTimeout(() => celebrateOver(best.l, best.e), 900);
 }
 function overWriteCard(a) {
-  if (typeof ART === 'undefined') return ''; const e = ovEntries(a.ym).find(x => x.id === 'write'), l = e ? ovOf(e.ratio) : 0; if (!l) return '';
+  if (typeof ART === 'undefined') return ''; const e = ovEntries(a.ym).find(x => x.id === 'write'), l = e ? e.l : 0; if (!l) return '';
   return `<div class="card rb" style="--rc:${OV[l].c}"><div class="rb-bg" style="background-image:url(${ART['o' + l]});background-position:50% 45%"></div><div class="rb-sh"></div><div class="rb-c"><div class="rb-s">✍️ Schreiben gesamt</div><div class="rb-t">${OV[l].i} ${OV[l].n}</div><div class="rb-s2">${Math.round(e.ratio * 100)} % des Monatsziels · Bonus +${OV.slice(1, l + 1).reduce((s, o) => s + o.b, 0)} Punkte</div></div></div>`;
 }
 function overInfoCard() {
-  const ym = selMonth, es = ym <= getBerlinDate().ym ? ovEntries(ym).filter(e => ovOf(e.ratio) > 0) : [];
-  return `<div class="card"><b>🔥 Übererfüllung</b><div style="font-size:.78rem;color:var(--muted);margin:4px 0 6px">Wer sein Monatsziel übertrifft, bekommt Stufen und Bonuspunkte (einmal pro Kategorie und Monat). Gilt für alle Kategorien außer 0 €-Tag, Kalorien und Film. Schreiben zählt als Summe, Kraft & Heather als Gruppe.</div>
+  const ym = selMonth, es = ym <= getBerlinDate().ym ? ovEntries(ym).filter(e => e.l > 0) : [];
+  return `<div class="card"><b>🔥 Übererfüllung</b><div style="font-size:.78rem;color:var(--muted);margin:4px 0 6px">Wer sein Monatsziel übertrifft, bekommt Stufen und Bonuspunkte (einmal pro Kategorie und Monat). Die Schwelle ist Monatsziel × Prozent, aufgerundet (z. B. Ziel 8: Feuer ab 10). Gilt für alle Kategorien. Schreiben zählt als Summe, Kraft & Heather als Gruppe.</div>
     ${[1, 2, 3, 4].map(k => `<div class="row" style="margin:3px 0;font-size:.85rem"><span>${OV[k].i} <b>${OV[k].n}</b> ab ${OV[k].p} %</span><span>+${OV[k].b} Punkte</span></div>`).join('')}
-    ${es.length ? `<div style="font-size:.78rem;margin-top:6px">Dieser Monat: ${es.map(e => `${e.icon} ${esc(e.name)} ${OV[ovOf(e.ratio)].i}`).join(' · ')}</div>` : ''}</div>`;
+    ${es.length ? `<div style="font-size:.78rem;margin-top:6px">Dieser Monat: ${es.map(e => `${e.icon} ${esc(e.name)} ${OV[e.l].i}`).join(' · ')}</div>` : ''}</div>`;
 }
 
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
