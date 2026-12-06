@@ -59,7 +59,7 @@ function importData(inp) {
 function vMonth() {
   const ym = selMonth, [y, m] = ym.split('-').map(Number), g = getEffectiveTargets(ym, state), today = getBerlinDate().ds;
   const hrs = minsOf(ym) / 60;
-  let h = `<div class="card">${monthSel(ym, 'setSel')}<div style="font-size:.82rem;color:var(--muted);margin-top:8px">${monthStats(ym).pct} % erledigt · ${hrs.toFixed(1)} Std. (✍️ ${wminOf(ym)} Std. Schreiben/Korrektur) · ${g.sickDays} Krankheitstage · Frei ${Object.keys(state.offDays).filter(k => k.startsWith(ym)).length}/2 · Urlaub ${Object.keys(state.freeDays).filter(k => k.startsWith(ym) && state.freeDays[k]).length} · Ziel ${g.targetWeight} kg${weightOf(ym) ? ` · aktuell ${weightOf(ym).toFixed(1)} kg` : ''}</div></div><div class="card">`;
+  let h = reiseBanner(ym, true) + `<div class="card">${monthSel(ym, 'setSel')}<div style="font-size:.82rem;color:var(--muted);margin-top:8px">${monthStats(ym).pct} % erledigt · ${hrs.toFixed(1)} Std. (✍️ ${wminOf(ym)} Std. Schreiben/Korrektur) · ${g.sickDays} Krankheitstage · Frei ${Object.keys(state.offDays).filter(k => k.startsWith(ym)).length}/2 · Urlaub ${Object.keys(state.freeDays).filter(k => k.startsWith(ym) && state.freeDays[k]).length} · Ziel ${g.targetWeight} kg${weightOf(ym) ? ` · aktuell ${weightOf(ym).toFixed(1)} kg` : ''}</div></div><div class="card">`;
   for (const c of CATS) {
     const n = cnt(ym, c.id), t = g.eff[c.id], p = t ? Math.min(100, n / t * 100) : 0;
     h += `<div class="bar-row"><span class="bar-label">${c.icon} ${c.name}</span><div class="bar-track"><div class="bar-val" style="width:${p}%;${n >= t && t ? 'background:var(--accent)' : ''}"></div></div><span>${fmt(n)}/${t}</span></div>`;
@@ -230,7 +230,7 @@ function makeReport(ym) {
     return { name: c.name, icon: c.icon, n, t, rec, hrs: L.reduce((s, l) => s + (l.m || 0), 0) / 60 };
   });
   const rew = ['total', 'weight', ...CATS.map(c => c.id)].map(k => ({ k, text: rw(ym, k).text, ok: unlocked(ym, k) })).filter(r => r.text);
-  state.reports[ym] = { pct: ms.pct, all: ms.all, cats, w, tw, rew, words: state.logs.filter(l => l.date.startsWith(ym)).reduce((s, l) => s + (l.w || 0), 0), streak: streaks().best, pts: Math.round(monthPts(ym)), hrs: cats.reduce((s, x) => s + x.hrs, 0) };
+  state.reports[ym] = { reise: reiseStage(ym), pct: ms.pct, all: ms.all, cats, w, tw, rew, words: state.logs.filter(l => l.date.startsWith(ym)).reduce((s, l) => s + (l.w || 0), 0), streak: streaks().best, pts: Math.round(monthPts(ym)), hrs: cats.reduce((s, x) => s + x.hrs, 0) };
 }
 function checkReports() {
   const cut = getBerlinDate(-1).ym; let ch = false;
@@ -243,7 +243,7 @@ function vHistBase() {
   return ks.map(k => {
     const r = state.reports[k], miss = r.cats.filter(x => x.rec);
     return `<details class="card" ${histOpen === k ? 'open' : ''}><summary><b>${lbl(k)}</b> · ${r.pct} % ${r.all ? '✅' : '❌'}</summary>
-      <div style="font-size:.82rem;margin:8px 0">⏱ ${r.hrs.toFixed(0)} Std. · ⭐ ${r.pts || 0} Punkte · ✍️ ${r.words} Wörter · 🔥 Rekord-Serie ${r.streak}<br>⚖️ ${r.w ? r.w.toFixed(1) + ' kg' : 'kein Gewicht'} / Ziel ${r.tw}${r.w && r.w > r.tw ? ` – ${(r.w - r.tw).toFixed(1)} kg drüber: Ernährung oder Zielgewicht prüfen.` : ''}</div>
+      <div style="font-size:.82rem;margin:8px 0">⏱ ${r.hrs.toFixed(0)} Std. · ⭐ ${r.pts || 0} Punkte · ✍️ ${r.words} Wörter · 🔥 Rekord-Serie ${r.streak}${r.reise ? ' · 🚀 Stufe ' + r.reise + ' ' + RN[r.reise - 1] : ''}<br>⚖️ ${r.w ? r.w.toFixed(1) + ' kg' : 'kein Gewicht'} / Ziel ${r.tw}${r.w && r.w > r.tw ? ` – ${(r.w - r.tw).toFixed(1)} kg drüber: Ernährung oder Zielgewicht prüfen.` : ''}</div>
       ${r.cats.map(x => `<div class="bar-row" style="margin:6px 0 0"><span class="bar-label">${x.icon} ${x.name}</span><div class="bar-track"><div class="bar-val" style="width:${x.t ? Math.min(100, x.n / x.t * 100) : 0}%"></div></div><span>${fmt(x.n)}/${x.t}</span></div>`).join('')}
       ${miss.length ? `<div style="margin-top:10px"><b>Verfehlt – Empfehlung</b>${miss.map(x => `<div class="mot">${x.icon} <b>${x.name}</b> (${fmt(x.n)}/${x.t}): ${x.rec}</div>`).join('')}</div>` : '<div class="mot">🎉 Alle Ziele erreicht!</div>'}
       ${r.rew.length ? `<div style="margin-top:10px"><b>Belohnungen</b>${r.rew.map(x => `<div class="mot">${x.ok ? (rw(k, x.k).got ? '✅' : '🎁') : '🔒'} ${esc(x.text)}</div>`).join('')}</div>` : ''}${aiBlock('month', k)}</details>`;
@@ -273,7 +273,7 @@ function fix() {
       Object.keys(state.rew).forEach(ym => ['dumb', 'band'].forEach(id => { const o = state.rew[ym][id]; if (o && o.text) state.wish.push({ id: 'w' + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36), text: o.text, size: o.size || 's' }); delete state.rew[ym][id]; }));
       Object.keys(state.prio).forEach(ym => { const p = state.prio[ym], m = x => mem.includes(x) ? 'kraft' : x; p.mine = (p.mine || ['', '']).map(m); p.app = [...new Set((p.app || []).map(m))]; if (p.mine[0] && p.mine[0] === p.mine[1]) p.mine[1] = ''; p.appInfo = (p.appInfo || []).filter(x => !mem.includes(x.id)); });
     } }
-  state.customDur = state.customDur || {}; state.customBudget = state.customBudget || {}; state.customWeekly = state.customWeekly || {}; state.customKMins = state.customKMins || {};
+  state.customDur = state.customDur || {}; state.customBudget = state.customBudget || {}; state.customWeekly = state.customWeekly || {}; state.customKMins = state.customKMins || {}; state.reise = state.reise || {}; state.reiseShown = state.reiseShown || {};
   { const mg = state.cats.find(c => c.id === 'manga'); if (mg && mg.kind === 'pc') { mg.kind = 'min'; delete mg.pcMin; } }
   state.offDays = state.offDays || {}; state.ai = Object.assign({ day: {}, week: {}, month: {}, year: {} }, state.ai || {}); state.aiSkip = state.aiSkip || {};
   state.prio = state.prio || {}; state.lastQ = state.lastQ || {}; state.wish = state.wish || [];
@@ -627,13 +627,13 @@ function writeStats() {
 /* ---- Heute ---- */
 function vToday() {
   const a = activeDate(), { eff } = getEffectiveTargets(a.ym, state), cfg = getMonthConfig(a.ym, state);
-  let h = reportBanner() + backupCard() + planRemind() + aiCard() + adjCard() + remindCard() + planCard(a) + motivHtml(a) + weekCard(a) + rankCard() + coachHtml(a) + `<div class="card"><div class="row" style="margin:0"><b>⚖️ Gewicht (kg)</b><span style="width:42%"><input type="number" step="0.1" inputmode="decimal" placeholder="z. B. 102.4" value="${state.weights[a.ds] || ''}" onchange="setW(this.value)"></span></div></div><div class="grid">`;
+  let h = todayReise(a) + reportBanner() + backupCard() + planRemind() + aiCard() + adjCard() + remindCard() + planCard(a) + motivHtml(a) + weekCard(a) + rankCard() + coachHtml(a) + `<div class="card"><div class="row" style="margin:0"><b>⚖️ Gewicht (kg)</b><span style="width:42%"><input type="number" step="0.1" inputmode="decimal" placeholder="z. B. 102.4" value="${state.weights[a.ds] || ''}" onchange="setW(this.value)"></span></div></div><div class="grid">`;
   for (const c of CATS) {
     if (c.group) { h += kraftCard(a); continue; }
     const n = cnt(a.ym, c.id), t = eff[c.id], tl = state.logs.filter(l => l.date === a.ds && l.cat === c.id), mins = tl.reduce((s, l) => s + (l.m || 0), 0);
     const done = t > 0 && n >= t, p = t ? Math.min(100, n / t * 100) : 0;
     const sub = c.kind === 'pc' ? (c.pcMin ? `${c.pcMin} Min.` : c.day ? 'Tag erfüllt · 6 Punkte' : '1 Stück') : `${cfg.d[c.id]} Min. pro Einheit`;
-    h += `<div class="task-card ${done ? 'done' : ''}" style="border-left:5px solid ${fkColor(c)}"><div class="task-top"><span class="task-icon">${c.icon}</span><button class="minus-btn" onclick="remLog('${c.id}')">−</button></div>
+    h += `<div class="task-card ${done ? 'done' : ''}${fkCls(c)}" style="border-left:5px solid ${fkColor(c)}${fkVars(c)}">${fkScene(c)}<div class="task-top"><span class="task-icon">${c.icon}</span><button class="minus-btn" onclick="remLog('${c.id}')">−</button></div>
       <div class="task-title">${esc(c.name)}${isPrio(a.ym, c) ? ' ⭐' : ''}</div><div class="task-sub">${sub}${tl.length ? ` · heute ${c.kind === 'pc' ? tl.length + '×' : mins + ' Min.'}` : ''}</div>
       <div class="prog-bg"><div class="prog-fill" style="width:${p}%"></div></div>
       <div class="task-foot"><span>${fmt(n)}/${t} ${fkBadge(c)}</span><button class="add-btn" onclick="addLog('${c.id}')">+</button></div></div>`;
@@ -1299,7 +1299,7 @@ function kraftCard(a) {
   const kp = kraftParts(a.ym), c = kp.k, n = cnt(a.ym, c.id), t = kp.T, p = t ? Math.min(100, n / t * 100) : 0, done = t > 0 && n >= t;
   const row = x => { const td = state.logs.filter(l => l.date === a.ds && l.cat === x.c.id).reduce((s, l) => s + (l.m || 0), 0), ok = x.done >= x.min;
     return `<div class="row" style="margin:6px 0;font-size:.85rem"><span>${ok ? '✅' : '▫️'} ${x.c.icon} <b>${esc(x.c.name)}</b> ${fmt(Math.round(x.done * 10) / 10)}/${x.min} Pkt. <span style="color:var(--muted)">(heute ${td} Min.)</span></span><span style="display:flex;gap:6px"><button class="minus-btn" onclick="remLog('${x.c.id}')">−</button><button class="add-btn" style="width:auto;padding:4px 14px" onclick="addLog('${x.c.id}')">+</button></span></div>`; };
-  return `<div class="task-card ${done ? 'done' : ''}" style="grid-column:1/-1;border-left:5px solid ${fkColor(c)}"><div class="task-top"><span class="task-icon">${c.icon}</span></div>
+  return `<div class="task-card ${done ? 'done' : ''}${fkCls(c)}" style="grid-column:1/-1;border-left:5px solid ${fkColor(c)}${fkVars(c)}">${fkScene(c)}<div class="task-top"><span class="task-icon">${c.icon}</span></div>
     <div class="task-title">${esc(c.name)}${isPrio(a.ym, c) ? ' ⭐' : ''}</div><div class="task-sub">1 Punkt = 10 Min. · jeder Teil hat ein Minimum</div>
     <div class="prog-bg"><div class="prog-fill" style="width:${p}%"></div></div><div class="task-foot"><span>${fmt(n)}/${t} ${fkBadge(c)}</span></div>${kp.parts.map(row).join('')}</div>`;
 }
@@ -1529,6 +1529,102 @@ function wkLine(ws) {
   const p = wkEntries(ym).filter(e => wkMin(ym, e.id) > 0).map(e => { const i = wkInfo(ws, e); return i.waived ? '' : `${e.name} ${wkTxt(e, i, ym)} ${i.met ? '✓' : '✗'}`; }).filter(Boolean);
   const k = wkEntries(ym).map(e => ({ n: e.name, m: wkMisses(ym, e).length })).filter(x => x.m > 0).map(x => `${x.n}: ${x.m >= 2 ? 'Rote' : 'Gelbe'} Karte`);
   return `Wochenminima: ${p.join('; ') || '–'}${k.length ? ' · Karten ' + ym + ': ' + k.join(', ') : ''}`;
+}
+
+
+/* ===== Update 12: Monatsreise, Fokus-Szenen, Etappenkarte mit Symbolen ===== */
+(function () { if (typeof ART !== 'undefined') return; try { const s = document.createElement('script'); s.src = 'art.js?v=17'; s.onload = () => { try { render(); } catch (e) {} }; document.head.appendChild(s); } catch (e) {} })();
+(function () {
+  try {
+    const st = document.createElement('style');
+    st.textContent = `
+.task-card.fks{position:relative;overflow:hidden;isolation:isolate}
+.fks-bg{position:absolute;inset:-8%;background-size:cover;background-position:center;z-index:-3;animation:fkdrift 16s ease-in-out infinite alternate;will-change:transform}
+.fks-sh{position:absolute;inset:0;z-index:-2;background:linear-gradient(180deg,rgba(0,0,0,.12),rgba(0,0,0,.66))}
+.fks-gl{position:absolute;inset:0;border-radius:inherit;z-index:-1;pointer-events:none;box-shadow:inset 0 0 22px var(--fkc),inset 0 0 0 1px var(--fkc);animation:fkp var(--fkd) ease-in-out infinite alternate}
+.task-card.fks .task-title,.task-card.fks .task-sub,.task-card.fks .task-foot,.task-card.fks .task-foot span,.task-card.fks .row,.task-card.fks .row span{color:#fff!important;text-shadow:0 1px 4px rgba(0,0,0,.9)}
+.task-card.fks .fkb{background:rgba(0,0,0,.45);color:#fff}
+.rb{position:relative;overflow:hidden;isolation:isolate;padding:0!important;min-height:140px;color:#fff;border:2px solid var(--rc)!important;box-shadow:0 0 16px -2px var(--rc)}
+.rb-bg{position:absolute;inset:-8%;background-size:cover;z-index:-3;animation:rbdrift 24s ease-in-out infinite alternate;will-change:transform}
+.rb-sh{position:absolute;inset:0;z-index:-2;background:linear-gradient(90deg,rgba(0,0,0,.62),rgba(0,0,0,.18) 70%,rgba(0,0,0,.3))}
+.rb-c{padding:12px 14px;text-shadow:0 1px 5px rgba(0,0,0,.9)}
+.rb-s{font-size:.72rem;opacity:.9}.rb-t{font-weight:800;font-size:1.2rem;margin-top:2px}.rb-d2{font-size:.8rem;opacity:.95}.rb-s2{font-size:.78rem;margin-top:6px}
+.rb-bar{position:relative;height:14px;margin:18px 6px 6px;border-radius:7px;background:rgba(255,255,255,.2)}
+.rb-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:7px;background:var(--rc);box-shadow:0 0 10px var(--rc)}
+.rb-d{position:absolute;top:2px;width:10px;height:10px;border-radius:50%;background:#fff;transform:translateX(-50%)}
+.rb-r{position:absolute;top:-17px;font-size:1.25rem;transform:translateX(-50%) rotate(45deg);filter:drop-shadow(0 0 6px #fff)}
+#celeb{position:fixed;inset:0;z-index:9999;background:#000;animation:clin .5s ease-out;overflow:hidden}
+#celeb .cl-bg{position:absolute;inset:-6%;background-size:cover;background-position:center;animation:clzoom 7s ease-out forwards}
+#celeb .cl-t{position:absolute;left:0;right:0;bottom:0;padding:70px 20px 40px;text-align:center;color:#fff;background:linear-gradient(0deg,rgba(0,0,0,.85),rgba(0,0,0,0));text-shadow:0 2px 8px #000}
+#celeb .cl-s{font-size:.9rem;letter-spacing:.12em;text-transform:uppercase;opacity:.9}#celeb .cl-n{font-size:2rem;font-weight:800;margin:4px 0}#celeb .cl-d{font-size:1rem}#celeb .cl-h{font-size:.72rem;opacity:.7;margin-top:14px}
+@keyframes fkdrift{from{transform:scale(1.08) translate(-2%,-2%)}to{transform:scale(1.08) translate(2%,2%)}}
+@keyframes rbdrift{from{transform:scale(1.1) translate(-2%,-3%)}to{transform:scale(1.1) translate(2%,3%)}}
+@keyframes fkp{from{opacity:.3}to{opacity:1}}
+@keyframes clin{from{opacity:0}to{opacity:1}}@keyframes clzoom{from{transform:scale(1.25)}to{transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){.fks-bg,.fks-gl,.rb-bg,#celeb .cl-bg{animation:none}}`;
+    document.head.appendChild(st);
+  } catch (e) {}
+})();
+const RT = [0, 10, 20, 30, 40, 55, 70, 80, 90, 100];
+const RN = ['Erde', 'Erde und Mond', 'Unsere Sonne', 'Sonnensystem', 'Sternhaufen', 'Milchstraße', 'Lokale Gruppe', 'Galaxienhaufen', 'Kosmisches Netz', 'Beobachtbares Universum'];
+const RD = ['Unser Zuhause – die Reise beginnt', 'Der erste Schritt ins All', 'Plasma und Sonneneruptionen', 'Acht Planeten und der Asteroidengürtel', 'Nebel und funkelnde Nachbarsterne', 'Unsere Galaxie – du bist hier', 'Die Andromeda-Galaxie kommt näher', 'Hunderte Galaxien mit Gravitationslinsen', 'Leuchtende Fäden aus Materie', 'Die Strahlung des Urknalls – geschafft!'];
+const RC = ['#3b8cff', '#b9c4e0', '#ff8c28', '#78c8e6', '#ff5abe', '#7896ff', '#b478ff', '#78beff', '#ffaa50', '#ff78dc'];
+const RP = [58, 58, 40, 45, 35, 55, 45, 50, 55, 45];
+const reiseOf = pct => { let n = 0; RT.forEach((t, i) => { if (pct >= t) n = i; }); return n + 1; };
+function reiseStage(ym) { if (ym > getBerlinDate().ym) return 0; return Math.max(reiseOf(monthStats(ym).pct), (state.reise || {})[ym] || 0); }
+function celebrate(n) {
+  if (typeof ART === 'undefined' || document.getElementById('celeb')) return;
+  const d = document.createElement('div'); d.id = 'celeb'; d.onclick = () => d.remove();
+  d.innerHTML = `<div class="cl-bg" style="background-image:url(${ART['r' + n]})"></div><div class="cl-t"><div class="cl-s">Stufe ${n} von 10 erreicht</div><div class="cl-n">${RN[n - 1]}</div><div class="cl-d">${RD[n - 1]}</div><div class="cl-h">Tippen zum Schließen</div></div>`;
+  document.body.appendChild(d); try { navigator.vibrate && navigator.vibrate([60, 40, 120]); } catch (e) {} setTimeout(() => { if (d.parentNode) d.remove(); }, 6500);
+}
+function reiseTrack(ym) {
+  if (ym !== getBerlinDate().ym) return; const n = reiseOf(monthStats(ym).pct); state.reise = state.reise || {}; state.reiseShown = state.reiseShown || {}; let ch = false;
+  if ((state.reise[ym] || 0) < n) { state.reise[ym] = n; ch = true; }
+  const sh = state.reiseShown[ym];
+  if (sh === undefined) { state.reiseShown[ym] = n; ch = true; } else if (n > sh) { state.reiseShown[ym] = n; ch = true; if (n > 1) setTimeout(() => celebrate(n), 400); }
+  if (ch) persist();
+}
+function reiseBanner(ym, compact) {
+  const pct = monthStats(ym).pct, n = Math.max(reiseOf(pct), (state.reise || {})[ym] || 0), has = typeof ART !== 'undefined', col = RC[n - 1], pp = Math.min(100, pct);
+  const nx = n < 10 ? `nächste Stufe ${RN[n]} bei ${RT[n]} %` : 'Höchste Stufe erreicht!';
+  const dots = RT.map(t => `<span class="rb-d" style="left:${t}%;${t <= pct ? '' : 'opacity:.45'}"></span>`).join('');
+  return `<div class="card rb" style="--rc:${col}${has ? '' : ';background:linear-gradient(135deg,#0a1030,#1a2a60)'}" ${compact ? '' : `onclick="goTab('month',3,'${ym}')"`}>${has ? `<div class="rb-bg" style="background-image:url(${ART['r' + n]});background-position:50% ${RP[n - 1]}%"></div>` : ''}<div class="rb-sh"></div>
+    <div class="rb-c"><div class="rb-s">🚀 Monatsreise ${lbl(ym)}</div><div class="rb-t">Stufe ${n} · ${RN[n - 1]}</div><div class="rb-d2">${RD[n - 1]}</div><div class="rb-s2">Gesamtstand ${pct} % · ${nx}</div>
+    <div class="rb-bar"><i style="width:${pp}%"></i>${dots}<span class="rb-r" style="left:${pp}%">🚀</span></div></div></div>`;
+}
+const todayReise = a => { reiseTrack(a.ym); return reiseBanner(a.ym); };
+/* Fokus-Szenen auf den Kategorie-Karten */
+const FKI = l => l === 'done' ? 1 : l === 'x' ? 10 : /^s\d$/.test(l) ? parseInt(l.slice(1), 10) : 0;
+const fkDur = l => ({ s4: '5s', s5: '4s', s6: '2.6s', s7: '1.8s', s8: '1.2s', s9: '.8s' })[l] || '0s';
+const fkCls = c => (typeof ART === 'undefined' || !FKI(fokus(c).lvl)) ? '' : ' fks';
+const fkVars = c => { const l = fokus(c).lvl; return `;--fkc:${FKC[l] || 'transparent'};--fkd:${fkDur(l)}`; };
+function fkScene(c) {
+  if (typeof ART === 'undefined') return ''; const l = fokus(c).lvl, i = FKI(l); if (!i) return '';
+  return `<div class="fks-bg" style="background-image:url(${ART['f' + i]})"></div><div class="fks-sh"></div><div class="fks-gl"${fkDur(l) === '0s' ? ' style="animation:none;opacity:.7"' : ''}></div>`;
+}
+/* Etappenkarte mit dem erreichten Symbol je Monat */
+function etappenKarte() {
+  const ms = allMonths().filter(k => k >= '2026-12'), cur = getBerlinDate(), cols = 6, dx = 56, x0 = 32, dy = 74, y0 = 40, rows = Math.ceil(ms.length / cols), has = typeof ART !== 'undefined';
+  const pos = ms.map((ym, i) => { const r = Math.floor(i / cols), c = i % cols; return { ym, r, x: x0 + (r % 2 ? cols - 1 - c : c) * dx, y: y0 + r * dy }; });
+  const W = x0 * 2 + (cols - 1) * dx, H = y0 + (rows - 1) * dy + 44; let done = 0;
+  const road = pos.map(p => `${p.x},${p.y}`).join(' '), RCOL = { done: '#facc15', cur: '#3b82f6', near: '#fb923c', miss: '#ef4444' };
+  const st = pos.map((p, i) => {
+    let cls; const s = monthStats(p.ym);
+    if (p.ym > cur.ym) cls = 'fut'; else if (s.all) { cls = 'done'; done++; } else if (p.ym === cur.ym) cls = 'cur'; else cls = s.pct >= 80 ? 'near' : 'miss';
+    const [y, m] = p.ym.split('-'), n = reiseStage(p.ym), mn = MN[Number(m) - 1].slice(0, 3), mark = p.ym === cur.ym ? `<text x="${p.x}" y="${p.y - 25}" class="stm" text-anchor="middle">▼</text>` : '';
+    if (has && cls !== 'fut' && n) {
+      return `<g class="st st-${cls}" onclick="goTab('month',3,'${p.ym}')">${mark}<defs><clipPath id="ec${i}"><circle cx="${p.x}" cy="${p.y}" r="19"/></clipPath></defs><image href="${ART['i' + n]}" x="${p.x - 19}" y="${p.y - 19}" width="38" height="38" clip-path="url(#ec${i})" preserveAspectRatio="xMidYMid slice"/><circle cx="${p.x}" cy="${p.y}" r="19" style="fill:none;stroke:${RCOL[cls]};stroke-width:${cls === 'done' ? 4 : 3}px"/><text x="${p.x}" y="${p.y + 31}" text-anchor="middle" style="font-size:9px;fill:var(--muted)">${mn} ${y.slice(2)}</text></g>`;
+    }
+    return `<g class="st st-${cls}" onclick="goTab('month',3,'${p.ym}')">${mark}<circle cx="${p.x}" cy="${p.y}" r="18"/><text x="${p.x}" y="${p.y - 1}" text-anchor="middle" class="st1">${mn}</text><text x="${p.x}" y="${p.y + 9}" text-anchor="middle" class="st2">${y.slice(2)}</text></g>`;
+  }).join('');
+  const last = pos[pos.length - 1], tx = last.x + (last.r % 2 ? -1 : 1) * dx * .9;
+  const dTo = ds => dBetween(cur.ds, ds), yEnd = Math.min(Math.max(Number(cur.year), 2026), 2029);
+  const info = cur.ds < '2026-12-01' ? `Start in <b>${dTo('2026-12-01')}</b> Tagen (1. Dezember)` : `Noch <b>${Math.max(0, dTo(yEnd + '-12-31'))}</b> Tage bis Ende ${yEnd} · bis zum großen Ziel (31.12.2029): <b>${Math.max(0, dTo('2029-12-31'))}</b>`;
+  return `<div class="card"><div class="row" style="margin-bottom:2px"><b>🗺️ Etappenkarte</b><span style="font-size:.8rem;color:var(--muted)">${done} von ${ms.length} Etappen</span></div>
+    <div style="font-size:.8rem;margin-bottom:6px">${info}</div>
+    <svg class="map" viewBox="0 0 ${W} ${H}" role="img" aria-label="Straße mit ${ms.length} Monats-Etappen"><polyline class="road" points="${road}"/><polyline class="dash" points="${road}"/>${st}<text x="${tx}" y="${last.y + 9}" font-size="26" text-anchor="middle">🏆</text></svg>
+    <div style="font-size:.72rem;color:var(--muted);margin-top:4px">Das Symbol zeigt die höchste Stufe der Monatsreise. Goldener Rand: alle Ziele geschafft · orange: ab 80 % · rot: darunter · blau: aktueller Monat. Tippen öffnet den Monat.</div></div>`;
 }
 
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
