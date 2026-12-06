@@ -1178,7 +1178,7 @@ function vHist() {
 /* Maximum pro Tag (nur für die Rechnung "noch möglich?", Eintragen geht immer mehr) */
 const DMAX = {
   bike: { u: 4 }, row: { m: 20 }, dumb: { m: 10 }, band: { m: 10 }, heather: { m: 20 }, kraft: { u: 4 },
-  w_short: { m: 30 }, w_day: { m: 60, f: 0.85 }, w_we: { m: 180, f: 0.85 }, corr: { m: 30 }, book: { m: 15 }, manga: { m: 15 }, movie: { u: 1 }, clean: { u: 1 }, zero: { u: 1 }, kcal: { u: 1 }
+  w_short: { m: 30 }, w_day: { m: 60 }, w_we: { m: 180, f: 0.85 }, corr: { m: 30 }, book: { m: 15 }, manga: { m: 15 }, movie: { u: 1 }, clean: { u: 1 }, zero: { u: 1 }, kcal: { u: 1 }
 };
 function unitOf(c, cfg) { return c.kind === 'pc' ? (c.pcMin > 0 ? c.pcMin : 1) : (cfg.d[c.id] || 30); }
 function maxUnits(c, s, unit) {
@@ -1212,10 +1212,12 @@ function planEntries(ym, cfg, g) {
 const FK = { done: '🟩', s2: '🟢', s3: '🟡', s4: '🟡', s5: '🟠', s6: '🟠', s7: '🔴', s8: '🔴', s9: '🟣', x: '✖️', none: '⚪' };
 const FKC = { done: '#00e640', s2: '#3cc846', s3: '#fad71e', s4: '#ffaa14', s5: '#ff7d14', s6: '#fa501e', s7: '#e12328', s8: '#be0a23', s9: '#5b0f8c', x: '#450a0a', none: 'transparent' };
 const FKN = { done: 'Erreicht', s2: 'Weit vorn', s3: 'Im Plan', s4: 'Leicht knapp', s5: 'Knapp', s6: 'Eng', s7: 'Kritisch', s8: 'Sehr kritisch', s9: 'Letzte Chance', x: 'Nicht mehr möglich' };
-const FK_TEMPO = [0.8, 1.0, 1.1, 1.25, 1.4, 1.6, 2.0, 3.0], FK_AU = [0.30, 0.45, 0.55, 0.65, 0.75, 0.85, 0.95, 1.0];
+const FK_TEMPO = [0.85, 1.0, 1.1, 1.2, 1.3, 1.45, 1.6, 2.0], FK_AU = [0.30, 0.45, 0.55, 0.65, 0.75, 0.85, 0.95, 1.0], FK_COL = [12.5, 25, 37.5, 50, 62.5, 75, 87.5, 100];
 const fkOk = t => Array.isArray(t) && t.length === 8 && t.every((v, i) => v > 0 && (i === 0 || v > t[i - 1]));
-const fkTh = () => (fkOk(state.fokusTh) ? state.fokusTh : FK_TEMPO);
-const fkAu = () => (fkOk(state.fokusAu) ? state.fokusAu : FK_AU);
+const fkCol = () => (fkOk(state.fokusCol) ? state.fokusCol : FK_COL);
+/* feste Umrechnung auf 0-100 (jede der 8 Stufen = 12,5 Punkte, dazwischen linear) */
+const fkPts = (v, th) => { if (!(v > 0)) return 0; let lo = 0; for (let i = 0; i < 8; i++) { if (v <= th[i] + 1e-9) return Math.min(100, (i + (v - lo) / (th[i] - lo)) * 12.5); lo = th[i]; } return 99; };
+const fkScore = (tempo, au) => Math.max(fkPts(tempo, FK_TEMPO), fkPts(au, FK_AU));
 const fkIdx = (v, th) => { for (let i = 0; i < 8; i++) if (v <= th[i] + 1e-9) return i; return 7; };
 const fkStage = i => 's' + (i + 2), fkRank = l => (l === 'done' || l === 'none') ? -1 : l === 'x' ? 99 : parseInt(l.slice(1), 10);
 function fokus(c, ym, today) {
@@ -1244,21 +1246,21 @@ function fokus(c, ym, today) {
   }
   if (open <= 0 && !need.length) return { lvl: 'done', tempo: 0, open: 0, Rel };
   if (open <= 0) open = 0;
-  let lvl;
-  if (imp || (ym < cur.ym)) lvl = 'x'; else lvl = fkStage(Math.max(fkIdx(tempo, fkTh()), fkIdx(au, fkAu())));
-  return { lvl, tempo, au, open, Rel, need };
+  let lvl, score = 100;
+  if (imp || (ym < cur.ym)) lvl = 'x'; else { score = fkScore(tempo, au); lvl = fkStage(fkIdx(score, fkCol())); }
+  return { lvl, tempo, au, score, open, Rel, need };
 }
 const fkColor = c => FKC[fokus(c).lvl] || 'transparent';
 const fkDot = c => FK[fokus(c).lvl] || '';
-const fkBadge = c => { const f = fokus(c); return f.lvl === 'none' || f.lvl === 'done' ? '' : `<span class="fkb" title="Tempo ${f.tempo.toFixed(2)} · Auslastung ${Math.round(f.au * 100)} %">${FK[f.lvl]}${f.lvl === 'x' ? '' : ' ' + (f.tempo >= 10 ? '9+' : f.tempo.toFixed(3))}</span>`; };
+const fkBadge = c => { const f = fokus(c); return f.lvl === 'none' || f.lvl === 'done' ? '' : `<span class="fkb" title="Tempo ${f.tempo.toFixed(2)} · Auslastung ${Math.round(f.au * 100)} %">${FK[f.lvl]}${f.lvl === 'x' ? '' : ' ' + Math.round(f.score)}</span>`; };
 function catStatus(ym, ds, c) {
   const f = fokus(c, ym, ds), rt = esc(rw(ym, c.id).text) || 'noch keine Belohnung festgelegt';
   let hint;
   if (f.lvl === 'none') return { lvl: 'none', tempo: 0, txt: `${c.icon} ${c.name}: kein Ziel diesen Monat.` };
   if (f.lvl === 'done') hint = 'Ziel erreicht – ' + (rw(ym, c.id).got ? 'Belohnung eingelöst.' : 'Belohnung wartet!');
   else if (f.lvl === 'x') hint = 'rechnerisch nicht mehr erreichbar – hol trotzdem so viel wie möglich raus.';
-  else hint = `noch ${fmt(Math.round(f.open * 10) / 10)}×${durTxt(ym, c)} in ${f.Rel} Tagen · Tempo ${f.tempo.toFixed(3)} · Auslastung ${Math.round(f.au * 100)} %${f.need && f.need.length ? ' · Minimum fehlt: ' + f.need.map(x => `${x.name} ${x.open}`).join(', ') : ''}`;
-  return { lvl: f.lvl, tempo: f.tempo || 0, rank: fkRank(f.lvl), txt: `${c.icon} ${c.name}: ${hint} 🎁 ${rt}` };
+  else hint = `noch ${fmt(Math.round(f.open * 10) / 10)}×${durTxt(ym, c)} in ${f.Rel} Tagen · Fokus-Wert ${Math.round(f.score)} (Tempo ${f.tempo.toFixed(3)} · Auslastung ${Math.round(f.au * 100)} %)${f.need && f.need.length ? ' · Minimum fehlt: ' + f.need.map(x => `${x.name} ${x.open}`).join(', ') : ''}`;
+  return { lvl: f.lvl, tempo: f.tempo || 0, score: f.score || 0, rank: fkRank(f.lvl), txt: `${c.icon} ${c.name}: ${hint} 🎁 ${rt}` };
 }
 function fkSnap(L, ds) {
   const o = {}; L.forEach(x => { if (x.lvl !== 'none') o[x.c.id] = x.lvl; });
@@ -1268,30 +1270,25 @@ function motivHtml(a) {
   const L = CATS.map(c => ({ c, ...catStatus(a.ym, a.ds, c) }));
   if (a.ds === getBerlinDate().ds) fkSnap(L, a.ds);
   const rank = x => x.lvl === 'x' ? 1 : (x.lvl === 'done' || x.lvl === 'none') ? 2 : 0;
-  L.sort((x, y) => rank(x) - rank(y) || y.rank - x.rank || y.tempo - x.tempo);
+  L.sort((x, y) => rank(x) - rank(y) || y.score - x.score || y.tempo - x.tempo);
   const urg = L.filter(x => ['s4', 's5', 's6', 's7', 's8', 's9'].includes(x.lvl)).slice(0, 3), xs = L.filter(x => x.lvl === 'x'), ms = monthStats(a.ym);
-  return `<div class="card"><b>🔥 Fokus</b><div style="font-size:.72rem;color:var(--muted);margin:2px 0 4px">Sortiert nach Dringlichkeit (schlechtere von Tempo und Auslastung). 🟩 erreicht · 🟢 vorn · 🟡 im Plan · 🟠 knapp · 🔴 kritisch · 🟣 letzte Chance · ✖️ nicht mehr möglich</div>
+  return `<div class="card"><b>🔥 Fokus</b><div style="font-size:.72rem;color:var(--muted);margin:2px 0 4px">Sortiert nach Fokus-Wert 0–100 (schlechtere von Tempo und Auslastung). 🟩 erreicht · 🟢 vorn · 🟡 im Plan · 🟠 knapp · 🔴 kritisch · 🟣 letzte Chance · ✖️ nicht mehr möglich</div>
     ${urg.length ? urg.map(x => `<div class="mot">${FK[x.lvl]} ${x.txt}</div>`).join('') : '<div class="mot">🟢 Alles im Plan – weiter so!</div>'}
     ${xs.length ? `<div class="mot" style="color:var(--muted)">${xs.map(x => `✖️ ${x.c.icon} ${esc(x.c.name)}`).join(' · ')} – nicht mehr erreichbar</div>` : ''}
     <details style="margin-top:6px"><summary style="font-size:.8rem;color:var(--muted)">Alle Kategorien</summary>${L.map(x => `<div class="mot">${FK[x.lvl]} ${x.txt}</div>`).join('')}</details>
     <div class="mot">🏆 Gesamtziel (${ms.pct} % aller Einheiten): 🎁 ${esc(rw(a.ym, 'total').text) || 'noch keine Belohnung festgelegt'}</div></div>`;
 }
-function setFokus(i, v) {
-  const n = parseFloat(String(v).replace(',', '.')); if (!(n > 0)) { render(); return; } const t = [...fkTh()]; t[i] = n;
-  if (!fkOk(t)) { toast('Die Werte müssen aufsteigend sein.'); render(); return; } state.fokusTh = t; save();
-}
-function setFokusAu(i, v) {
-  const n = parseFloat(String(v).replace(',', '.')) / 100; if (!(n > 0)) { render(); return; } const t = [...fkAu()]; t[i] = Math.round(n * 1000) / 1000;
-  if (!fkOk(t)) { toast('Die Werte müssen aufsteigend sein.'); render(); return; } state.fokusAu = t; save();
+function setFokusCol(i, v) {
+  const n = parseFloat(String(v).replace(',', '.')); if (!(n > 0)) { render(); return; } const t = [...fkCol()]; t[i] = Math.min(100, n);
+  if (!fkOk(t)) { toast('Die Werte müssen aufsteigend sein (max. 100).'); render(); return; } state.fokusCol = t; save();
 }
 function fokusCard() {
-  const t = fkTh(), u = fkAu(), nm = ['s2', 's3', 's4', 's5', 's6', 's7', 's8', 's9'];
+  const t = fkCol(), nm = ['s2', 's3', 's4', 's5', 's6', 's7', 's8', 's9'];
   const dot = k => `<span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:${FKC[k]};margin-right:6px;vertical-align:-1px"></span>`;
-  const inp = (i, k, v, fn, st, un) => `<div class="row" style="margin-bottom:4px"><span>${dot(k)}${FKN[k]} bis</span><span style="width:34%"><input type="number" step="${st}" min="0.01" value="${un ? Math.round(v * 100) : v}" onchange="${fn}(${i},this.value)"></span></div>`;
-  return `<div class="card"><b>🎯 Fokus-Schwellen</b><div style="font-size:.74rem;color:var(--muted);margin:4px 0 8px">Es zählt immer die schlechtere Farbe aus <b>Tempo</b> (Restmuss in % ÷ Restzeit in %, 1,0 = genau im Plan) und <b>Auslastung</b> (offen ÷ noch mögliche Einheiten bei deinen Tages-Maxima). Über der letzten Auslastungs-Schwelle gilt ✖️.</div>
-    <div style="font-weight:600;margin:6px 0 4px">Tempo</div>${nm.map((k, i) => inp(i, k, t[i], 'setFokus', 0.05, false)).join('')}<div style="font-size:.76rem;color:var(--muted);margin:4px 0">Darüber: ${dot('s9')}${FKN.s9}</div>
-    <div style="font-weight:600;margin:10px 0 4px">Auslastung (%)</div>${nm.map((k, i) => inp(i, k, u[i], 'setFokusAu', 5, true)).join('')}
-    <div style="font-size:.76rem;color:var(--muted);margin:4px 0 8px">Darüber (mehr als nötig möglich): ${dot('x')}✖️ nicht mehr möglich</div><button class="btn btn-sec" onclick="state.fokusTh=null;state.fokusAu=null;save()">Auf Vorschlag zurücksetzen</button></div>`;
+  return `<div class="card"><b>🎯 Fokus-Farben</b><div style="font-size:.74rem;color:var(--muted);margin:4px 0 8px">Der <b>Fokus-Wert (0–100)</b> ist der höhere Wert aus <b>Tempo</b> (Restmuss in % ÷ Restzeit in %) und <b>Auslastung</b> (offen ÷ noch mögliche Einheiten bei den Tages-Maxima). Die Umrechnung ist fest. Hier legst du fest, bis zu welchem Fokus-Wert welche Farbe gilt. ✖️ = rechnerisch nicht mehr möglich.</div>
+    <div class="row" style="margin-bottom:4px"><span>${dot('done')}Erreicht</span><span style="width:34%;color:var(--muted)">Ziel geschafft</span></div>
+    ${nm.map((k, i) => `<div class="row" style="margin-bottom:4px"><span>${dot(k)}${FKN[k]} bis</span><span style="width:34%"><input type="number" step="2.5" min="1" max="100" value="${t[i]}" onchange="setFokusCol(${i},this.value)"></span></div>`).join('')}
+    <div style="font-size:.76rem;color:var(--muted);margin:4px 0 8px">Tempo-Anker: 0,85 / 1,0 / 1,1 / 1,2 / 1,3 / 1,45 / 1,6 / 2,0 · Auslastung-Anker: 30 / 45 / 55 / 65 / 75 / 85 / 95 / 100 %</div><button class="btn btn-sec" onclick="state.fokusCol=null;save()">Auf Vorschlag zurücksetzen</button></div>`;
 }
 
 /* ---- Kraft & Heather auf "Heute" ---- */
