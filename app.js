@@ -106,7 +106,9 @@ const LV = { impossible: '🔴', critical: '🟠', behind: '🟡', ok: '🟢', d
 const ORD = ['impossible', 'critical', 'behind', 'ok', 'done', 'none'];
 let histOpen = '';
 fix();
-const canEditGoals = ym => { const t = getBerlinDate(); return ym > t.ym || (ym === t.ym && Number(t.ds.slice(8)) <= 3); };
+/* Frist für freie Änderung der Ziele: normal bis zum 3., Dezember 2026 einmalig bis zum 10. */
+const goalDay = ym => ym === '2026-12' ? 10 : 3;
+const canEditGoals = ym => { const t = getBerlinDate(); return ym > t.ym || (ym === t.ym && Number(t.ds.slice(8)) <= goalDay(ym)); };
 const rw = (ym, k) => (state.rew[ym] || {})[k] || { text: '', got: false };
 function claim(ym, k) { state.rew[ym] = state.rew[ym] || {}; state.rew[ym][k] = { ...rw(ym, k), got: !rw(ym, k).got }; save(); }
 function unlocked(ym, k) {
@@ -679,7 +681,7 @@ function rewInput(ym, k, ph) {
 }
 function goalsHint(ym) {
   const g = canEditGoals(ym), r = canEditRew(ym);
-  return `${g ? 'Ziele, Dauer, Zeitbudget und Prios sind bis zum 3. änderbar.' : '🔒 Ziele gesperrt (nach dem 3.).'} ${r ? 'Belohnungen kannst du bis zum 10. eintragen.' : '🔒 Belohnungen gesperrt (nach dem 10.).'}`;
+  return `${g ? `Ziele, Dauer, Zeitbudget und Prios sind bis zum ${goalDay(ym)}. änderbar.` : `🔒 Ziele gesperrt (nach dem ${goalDay(ym)}.).`} ${r ? 'Belohnungen kannst du bis zum 10. eintragen.' : '🔒 Belohnungen gesperrt (nach dem 10.).'}`;
 }
 
 /* ---- Wunschliste ---- */
@@ -826,7 +828,7 @@ function capLeft(ym, ds) {
 }
 /* ---- Zielregeln: nach dem 3. nur noch erhöhen ---- */
 function goalMode(ym) { const t = getBerlinDate(); if (ym < t.ym) return 'locked'; return canEditGoals(ym) ? 'full' : 'up'; }
-function blocked() { toast('Nach dem 3. kannst du nur noch erhöhen (Zielgewicht: nur senken).'); save(); }
+function blocked() { toast('Nach dem ' + goalDay(selMonth) + '. kannst du nur noch erhöhen (Zielgewicht: nur senken).'); save(); }
 function setT(cat, v) {
   const ym = selMonth, mode = goalMode(ym); if (mode === 'locked') return; const n = parseInt(v); if (!(n >= 0)) return;
   if (mode === 'up' && n < getMonthConfig(ym, state).t[cat]) return blocked();
@@ -849,7 +851,7 @@ function setMW(v) {
 }
 function goalsHint(ym) {
   const m = goalMode(ym), r = canEditRew(ym);
-  return `${m === 'full' ? 'Ziele, Dauer, Zeitbudget und Prios sind bis zum 3. frei änderbar.' : m === 'up' ? 'Nach dem 3. kannst du Ziele, Dauer und Zeitbudget nur noch erhöhen. Das Zielgewicht darfst du nur senken oder bis zum Plan-Wert zurücksetzen.' : '🔒 Dieser Monat ist abgeschlossen.'} ${r ? 'Belohnungen kannst du bis zum 10. eintragen.' : '🔒 Belohnungen gesperrt (nach dem 10.).'}`;
+  return `${m === 'full' ? `Ziele, Dauer, Zeitbudget und Prios sind bis zum ${goalDay(ym)}. frei änderbar.` : m === 'up' ? `Nach dem ${goalDay(ym)}. kannst du Ziele, Dauer und Zeitbudget nur noch erhöhen. Das Zielgewicht darfst du nur senken oder bis zum Plan-Wert zurücksetzen.` : '🔒 Dieser Monat ist abgeschlossen.'} ${r ? 'Belohnungen kannst du bis zum 10. eintragen.' : '🔒 Belohnungen gesperrt (nach dem 10.).'}`;
 }
 
 /* ---- Mehr Zeit durch Urlaubstage: Vorschlag ---- */
