@@ -627,7 +627,8 @@ function writeStats() {
 /* ---- Heute ---- */
 function vToday() {
   const a = activeDate(), { eff } = getEffectiveTargets(a.ym, state), cfg = getMonthConfig(a.ym, state);
-  let h = todayReise(a) + reportBanner() + backupCard() + planRemind() + aiCard() + adjCard() + remindCard() + planCard(a) + motivHtml(a) + weekCard(a) + rankCard() + coachHtml(a) + `<div class="card"><div class="row" style="margin:0"><b>⚖️ Gewicht (kg)</b><span style="width:42%"><input type="number" step="0.1" inputmode="decimal" placeholder="z. B. 102.4" value="${state.weights[a.ds] || ''}" onchange="setW(this.value)"></span></div></div><div class="grid">`;
+  const lower = () => motivHtml(a) + rankCard() + coachHtml(a);
+  let h = todayReise(a) + reportBanner() + backupCard() + planRemind() + aiCard() + adjCard() + remindCard() + planCard(a) + `<div class="card"><div class="row" style="margin:0"><b>⚖️ Gewicht (kg)</b><span style="width:42%"><input type="number" step="0.1" inputmode="decimal" placeholder="z. B. 102.4" value="${state.weights[a.ds] || ''}" onchange="setW(this.value)"></span></div></div><div class="grid">`;
   for (const c of CATS) {
     if (c.group) { h += kraftCard(a); continue; }
     const n = cnt(a.ym, c.id), t = eff[c.id], tl = state.logs.filter(l => l.date === a.ds && l.cat === c.id), mins = tl.reduce((s, l) => s + (l.m || 0), 0);
@@ -635,10 +636,10 @@ function vToday() {
     const sub = c.kind === 'pc' ? (c.pcMin ? `${c.pcMin} Min.` : c.day ? 'Tag erfüllt · 6 Punkte' : '1 Stück') : `${cfg.d[c.id]} Min. pro Einheit`;
     h += `<div class="task-card ${done ? 'done' : ''}${fkCls(c)}" style="border-left:5px solid ${fkColor(c)}${fkVars(c)}">${fkScene(c)}<div class="task-top"><span class="task-icon">${c.icon}</span><button class="minus-btn" onclick="remLog('${c.id}')">−</button></div>
       <div class="task-title">${esc(c.name)}${isPrio(a.ym, c) ? ' ⭐' : ''}</div><div class="task-sub">${sub}${tl.length ? ` · heute ${c.kind === 'pc' ? tl.length + '×' : mins + ' Min.'}` : ''}</div>
-      <div class="prog-bg"><div class="prog-fill" style="width:${p}%"></div></div>
+      <div class="prog-bg"><div class="prog-fill" style="width:${p}%"></div></div>${wkBar(c, a)}
       <div class="task-foot"><span>${fmt(n)}/${t} ${fkBadge(c)}</span><button class="add-btn" onclick="addLog('${c.id}')">+</button></div></div>`;
   }
-  return h + '</div>';
+  return h + '</div>' + lower();
 }
 
 function render() {
@@ -1301,7 +1302,7 @@ function kraftCard(a) {
     return `<div class="row" style="margin:6px 0;font-size:.85rem"><span>${ok ? '✅' : '▫️'} ${x.c.icon} <b>${esc(x.c.name)}</b> ${fmt(Math.round(x.done * 10) / 10)}/${x.min} Pkt. <span style="color:var(--muted)">(heute ${td} Min.)</span></span><span style="display:flex;gap:6px"><button class="minus-btn" onclick="remLog('${x.c.id}')">−</button><button class="add-btn" style="width:auto;padding:4px 14px" onclick="addLog('${x.c.id}')">+</button></span></div>`; };
   return `<div class="task-card ${done ? 'done' : ''}${fkCls(c)}" style="grid-column:1/-1;border-left:5px solid ${fkColor(c)}${fkVars(c)}">${fkScene(c)}<div class="task-top"><span class="task-icon">${c.icon}</span></div>
     <div class="task-title">${esc(c.name)}${isPrio(a.ym, c) ? ' ⭐' : ''}</div><div class="task-sub">1 Punkt = 10 Min. · jeder Teil hat ein Minimum</div>
-    <div class="prog-bg"><div class="prog-fill" style="width:${p}%"></div></div><div class="task-foot"><span>${fmt(n)}/${t} ${fkBadge(c)}</span></div>${kp.parts.map(row).join('')}</div>`;
+    <div class="prog-bg"><div class="prog-fill" style="width:${p}%"></div></div><div class="task-foot"><span>${fmt(n)}/${t} ${fkBadge(c)}</span></div>${wkBar(c, a)}${kp.parts.map(row).join('')}</div>`;
 }
 
 /* ---- Backup-Erinnerung, Gewichts-Trend, Fertig-Datum ---- */
@@ -1698,6 +1699,16 @@ function overInfoCard() {
     ${es.length ? `<div style="font-size:.78rem;margin-top:6px">Dieser Monat: ${es.map(e => `${e.icon} ${esc(e.name)} ${OV[e.l].i}`).join(' · ')}</div>` : ''}</div>`;
 }
 
+
+/* ===== Update 14: Wochenminimum als Balken in der Kategorie-Karte ===== */
+(function () { try { const st = document.createElement('style'); st.textContent = `.wkb{margin-top:6px;font-size:.7rem}.wkb-t{display:flex;justify-content:space-between;gap:6px;opacity:.95}.wkb-bg{height:5px;border-radius:3px;background:rgba(128,128,128,.35);margin-top:2px;overflow:hidden}.wkb-f{height:100%;border-radius:3px;background:#a78bfa}.wkb-f.ok{background:#22c55e}.task-card.fks .wkb{color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.9)}`; document.head.appendChild(st); } catch (e) {} })();
+function wkBar(c, a) {
+  const ws = weekStart(a.ds); if (ws < WK_START) return ''; const ym = ws.slice(0, 7), id = WK_WRITE.includes(c.id) ? 'write' : c.id;
+  const e = wkEntries(ym).find(x => x.id === id); if (!e || !(wkMin(ym, id) > 0)) return '';
+  const i = wkInfo(ws, e); if (i.waived) return '';
+  const p = Math.min(100, i.n / i.min * 100), ms = wkMisses(ym, e).length, card = ms >= 2 ? '🟥' : ms === 1 ? '🟨' : '';
+  return `<div class="wkb"><div class="wkb-t"><span>📅 Woche ${wkTxt(e, i, ym)}${id === 'write' ? ' (alle Schreiben)' : ''}</span><span>${i.met ? '✅' : ''}${card}</span></div><div class="wkb-bg"><div class="wkb-f${i.met ? ' ok' : ''}" style="width:${p}%"></div></div></div>`;
+}
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js');
 render();
