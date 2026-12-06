@@ -1178,12 +1178,13 @@ function vHist() {
 /* Maximum pro Tag (nur für die Rechnung "noch möglich?", Eintragen geht immer mehr) */
 const DMAX = {
   bike: { u: 4 }, row: { m: 20 }, dumb: { m: 10 }, band: { m: 10 }, heather: { m: 20 }, kraft: { u: 4 },
-  w_short: { m: 30 }, w_day: { m: 60 }, w_we: { m: 180 }, corr: { m: 30 }, book: { m: 15 }, manga: { m: 15 }, movie: { u: 1 }, clean: { u: 1 }, zero: { u: 1 }, kcal: { u: 1 }
+  w_short: { m: 30 }, w_day: { m: 60, f: 0.85 }, w_we: { m: 180, f: 0.85 }, corr: { m: 30 }, book: { m: 15 }, manga: { m: 15 }, movie: { u: 1 }, clean: { u: 1 }, zero: { u: 1 }, kcal: { u: 1 }
 };
 function unitOf(c, cfg) { return c.kind === 'pc' ? (c.pcMin > 0 ? c.pcMin : 1) : (cfg.d[c.id] || 30); }
 function maxUnits(c, s, unit) {
   const m = DMAX[c.id]; if (!m) return Infinity;
   if (m.u !== undefined) return m.u;
+  if (m.f !== undefined) return m.f; /* Bruchteil eines Blocks pro Tag, unabhängig von der Blockdauer */
   return Math.max(1, m.m / unit);
 }
 const kraftMembers = c => c.members.map(id => state.cats.find(x => x.id === id)).filter(Boolean);
@@ -1208,9 +1209,15 @@ function planEntries(ym, cfg, g) {
 }
 
 /* ---- Fokus: Tempo = Restmuss in % geteilt durch Restzeit in % ---- */
-const FK = { done: '🟩', g: '🟢', y: '🟡', o: '🟠', r: '🔴', x: '✖️', none: '⚪' };
-const FKC = { done: '#00c853', g: '#8bc34a', y: '#facc15', o: '#fb923c', r: '#ef4444', x: '#7f1d1d', none: 'transparent' };
-const fkTh = () => (state.fokusTh && state.fokusTh.length === 3 ? state.fokusTh : [1, 1.25, 1.6]);
+const FK = { done: '🟩', s2: '🟢', s3: '🟡', s4: '🟡', s5: '🟠', s6: '🟠', s7: '🔴', s8: '🔴', s9: '🟣', x: '✖️', none: '⚪' };
+const FKC = { done: '#00e640', s2: '#3cc846', s3: '#fad71e', s4: '#ffaa14', s5: '#ff7d14', s6: '#fa501e', s7: '#e12328', s8: '#be0a23', s9: '#5b0f8c', x: '#450a0a', none: 'transparent' };
+const FKN = { done: 'Erreicht', s2: 'Weit vorn', s3: 'Im Plan', s4: 'Leicht knapp', s5: 'Knapp', s6: 'Eng', s7: 'Kritisch', s8: 'Sehr kritisch', s9: 'Letzte Chance', x: 'Nicht mehr möglich' };
+const FK_TEMPO = [0.8, 1.0, 1.1, 1.25, 1.4, 1.6, 2.0, 3.0], FK_AU = [0.30, 0.45, 0.55, 0.65, 0.75, 0.85, 0.95, 1.0];
+const fkOk = t => Array.isArray(t) && t.length === 8 && t.every((v, i) => v > 0 && (i === 0 || v > t[i - 1]));
+const fkTh = () => (fkOk(state.fokusTh) ? state.fokusTh : FK_TEMPO);
+const fkAu = () => (fkOk(state.fokusAu) ? state.fokusAu : FK_AU);
+const fkIdx = (v, th) => { for (let i = 0; i < 8; i++) if (v <= th[i] + 1e-9) return i; return 7; };
+const fkStage = i => 's' + (i + 2), fkRank = l => (l === 'done' || l === 'none') ? -1 : l === 'x' ? 99 : parseInt(l.slice(1), 10);
 function fokus(c, ym, today) {
   const cur = getBerlinDate(); ym = ym || cur.ym; today = today || cur.ds;
   const g = getEffectiveTargets(ym, state), cfg = getMonthConfig(ym, state), T = g.eff[c.id];
@@ -1225,32 +1232,33 @@ function fokus(c, ym, today) {
   const capOf = (cc, u, tu) => capDays.reduce((q, x) => { const mu = maxUnits(cc, x, u); return q + (x === today ? Math.max(0, mu - tu) : mu); }, 0);
   const tdU = c.group ? kraftMembers(c).reduce((q, m) => q + todayMin(m.id), 0) / 10 : (c.kind === 'pc' ? todayL(c.id).length : todayMin(c.id) / unit);
   const timeShare = Dtot > 0 ? Rel / Dtot : 0, tempoOf = (o, tt) => (tt > 0 && o > 0) ? (timeShare > 0 ? (o / tt) / timeShare : 99) : 0;
-  let tempo = tempoOf(open, T), imp = open > capOf(c, unit, tdU) + 1e-9, need = [];
+  const cap0 = capOf(c, unit, tdU), auOf = (o, cp) => o <= 0 ? 0 : (cp > 1e-9 ? o / cp : 99);
+  let tempo = tempoOf(open, T), imp = open > cap0 + 1e-9, au = auOf(open, cap0), need = [];
   if (c.group) {
     for (const p of kraftParts(ym).parts) {
       const o = Math.max(0, p.min - p.done); if (o <= 0) continue;
       need.push({ name: p.c.name, open: Math.round(o * 10) / 10 }); tempo = Math.max(tempo, tempoOf(o, p.min));
       const perDay = DMAX[p.c.id].m / 10, tp = todayMin(p.c.id) / 10, capPts = remAll.reduce((q, x) => q + (x === today ? Math.max(0, perDay - tp) : perDay), 0);
-      if (o > capPts + 1e-9) imp = true;
+      if (o > capPts + 1e-9) imp = true; au = Math.max(au, auOf(o, capPts));
     }
   }
   if (open <= 0 && !need.length) return { lvl: 'done', tempo: 0, open: 0, Rel };
   if (open <= 0) open = 0;
-  let lvl; const th = fkTh();
-  if (imp || (ym < cur.ym)) lvl = 'x'; else lvl = tempo <= th[0] + 1e-9 ? 'g' : tempo <= th[1] + 1e-9 ? 'y' : tempo <= th[2] + 1e-9 ? 'o' : 'r';
-  return { lvl, tempo, open, Rel, need };
+  let lvl;
+  if (imp || (ym < cur.ym)) lvl = 'x'; else lvl = fkStage(Math.max(fkIdx(tempo, fkTh()), fkIdx(au, fkAu())));
+  return { lvl, tempo, au, open, Rel, need };
 }
 const fkColor = c => FKC[fokus(c).lvl] || 'transparent';
 const fkDot = c => FK[fokus(c).lvl] || '';
-const fkBadge = c => { const f = fokus(c); return f.lvl === 'none' || f.lvl === 'done' ? '' : `<span class="fkb" title="Tempo ${f.tempo.toFixed(2)}">${FK[f.lvl]}${f.lvl === 'x' ? '' : ' ' + (f.tempo >= 10 ? '9+' : f.tempo.toFixed(3))}</span>`; };
+const fkBadge = c => { const f = fokus(c); return f.lvl === 'none' || f.lvl === 'done' ? '' : `<span class="fkb" title="Tempo ${f.tempo.toFixed(2)} · Auslastung ${Math.round(f.au * 100)} %">${FK[f.lvl]}${f.lvl === 'x' ? '' : ' ' + (f.tempo >= 10 ? '9+' : f.tempo.toFixed(3))}</span>`; };
 function catStatus(ym, ds, c) {
   const f = fokus(c, ym, ds), rt = esc(rw(ym, c.id).text) || 'noch keine Belohnung festgelegt';
   let hint;
   if (f.lvl === 'none') return { lvl: 'none', tempo: 0, txt: `${c.icon} ${c.name}: kein Ziel diesen Monat.` };
   if (f.lvl === 'done') hint = 'Ziel erreicht – ' + (rw(ym, c.id).got ? 'Belohnung eingelöst.' : 'Belohnung wartet!');
   else if (f.lvl === 'x') hint = 'rechnerisch nicht mehr erreichbar – hol trotzdem so viel wie möglich raus.';
-  else hint = `noch ${fmt(Math.round(f.open * 10) / 10)}×${durTxt(ym, c)} in ${f.Rel} Tagen · Tempo ${f.tempo.toFixed(3)}${f.need && f.need.length ? ' · Minimum fehlt: ' + f.need.map(x => `${x.name} ${x.open}`).join(', ') : ''}`;
-  return { lvl: f.lvl, tempo: f.tempo || 0, txt: `${c.icon} ${c.name}: ${hint} 🎁 ${rt}` };
+  else hint = `noch ${fmt(Math.round(f.open * 10) / 10)}×${durTxt(ym, c)} in ${f.Rel} Tagen · Tempo ${f.tempo.toFixed(3)} · Auslastung ${Math.round(f.au * 100)} %${f.need && f.need.length ? ' · Minimum fehlt: ' + f.need.map(x => `${x.name} ${x.open}`).join(', ') : ''}`;
+  return { lvl: f.lvl, tempo: f.tempo || 0, rank: fkRank(f.lvl), txt: `${c.icon} ${c.name}: ${hint} 🎁 ${rt}` };
 }
 function fkSnap(L, ds) {
   const o = {}; L.forEach(x => { if (x.lvl !== 'none') o[x.c.id] = x.lvl; });
@@ -1260,22 +1268,30 @@ function motivHtml(a) {
   const L = CATS.map(c => ({ c, ...catStatus(a.ym, a.ds, c) }));
   if (a.ds === getBerlinDate().ds) fkSnap(L, a.ds);
   const rank = x => x.lvl === 'x' ? 1 : (x.lvl === 'done' || x.lvl === 'none') ? 2 : 0;
-  L.sort((x, y) => rank(x) - rank(y) || y.tempo - x.tempo);
-  const urg = L.filter(x => ['r', 'o', 'y'].includes(x.lvl)).slice(0, 3), xs = L.filter(x => x.lvl === 'x'), ms = monthStats(a.ym);
-  return `<div class="card"><b>🔥 Fokus</b><div style="font-size:.72rem;color:var(--muted);margin:2px 0 4px">Sortiert nach Tempo (Rückstand). 🟩 erreicht · 🟢 im Plan · 🟡 · 🟠 · 🔴 im Rückstand · ✖️ nicht mehr möglich</div>
+  L.sort((x, y) => rank(x) - rank(y) || y.rank - x.rank || y.tempo - x.tempo);
+  const urg = L.filter(x => ['s4', 's5', 's6', 's7', 's8', 's9'].includes(x.lvl)).slice(0, 3), xs = L.filter(x => x.lvl === 'x'), ms = monthStats(a.ym);
+  return `<div class="card"><b>🔥 Fokus</b><div style="font-size:.72rem;color:var(--muted);margin:2px 0 4px">Sortiert nach Dringlichkeit (schlechtere von Tempo und Auslastung). 🟩 erreicht · 🟢 vorn · 🟡 im Plan · 🟠 knapp · 🔴 kritisch · 🟣 letzte Chance · ✖️ nicht mehr möglich</div>
     ${urg.length ? urg.map(x => `<div class="mot">${FK[x.lvl]} ${x.txt}</div>`).join('') : '<div class="mot">🟢 Alles im Plan – weiter so!</div>'}
     ${xs.length ? `<div class="mot" style="color:var(--muted)">${xs.map(x => `✖️ ${x.c.icon} ${esc(x.c.name)}`).join(' · ')} – nicht mehr erreichbar</div>` : ''}
     <details style="margin-top:6px"><summary style="font-size:.8rem;color:var(--muted)">Alle Kategorien</summary>${L.map(x => `<div class="mot">${FK[x.lvl]} ${x.txt}</div>`).join('')}</details>
     <div class="mot">🏆 Gesamtziel (${ms.pct} % aller Einheiten): 🎁 ${esc(rw(a.ym, 'total').text) || 'noch keine Belohnung festgelegt'}</div></div>`;
 }
 function setFokus(i, v) {
-  const n = parseFloat(String(v).replace(',', '.')); if (!(n > 0)) return; const t = [...fkTh()]; t[i] = n;
-  if (!(t[0] < t[1] && t[1] < t[2])) { toast('Die Werte müssen aufsteigend sein (z. B. 1,0 / 1,25 / 1,6).'); render(); return; } state.fokusTh = t; save();
+  const n = parseFloat(String(v).replace(',', '.')); if (!(n > 0)) { render(); return; } const t = [...fkTh()]; t[i] = n;
+  if (!fkOk(t)) { toast('Die Werte müssen aufsteigend sein.'); render(); return; } state.fokusTh = t; save();
+}
+function setFokusAu(i, v) {
+  const n = parseFloat(String(v).replace(',', '.')) / 100; if (!(n > 0)) { render(); return; } const t = [...fkAu()]; t[i] = Math.round(n * 1000) / 1000;
+  if (!fkOk(t)) { toast('Die Werte müssen aufsteigend sein.'); render(); return; } state.fokusAu = t; save();
 }
 function fokusCard() {
-  const t = fkTh(), inp = (i, l) => `<div class="row" style="margin-bottom:4px"><span>${l}</span><span style="width:30%"><input type="number" step="0.05" min="0.1" value="${t[i]}" onchange="setFokus(${i},this.value)"></span></div>`;
-  return `<div class="card"><b>🎯 Fokus-Schwellen (Tempo)</b><div style="font-size:.74rem;color:var(--muted);margin:4px 0 8px">Tempo = Restmuss in % geteilt durch Restzeit in %. 1,0 heißt genau im Plan. ✖️ ist fest: wenn auch mit deinen Tages-Maxima nicht mehr zu schaffen.</div>
-    ${inp(0, '🟢 Hellgrün bis')}${inp(1, '🟡 Gelb bis')}${inp(2, '🟠 Orange bis')}<div style="font-size:.76rem;color:var(--muted);margin:4px 0 8px">Darüber: 🔴 Rot</div><button class="btn btn-sec" onclick="state.fokusTh=[1,1.25,1.6];save()">Auf Vorschlag zurücksetzen</button></div>`;
+  const t = fkTh(), u = fkAu(), nm = ['s2', 's3', 's4', 's5', 's6', 's7', 's8', 's9'];
+  const dot = k => `<span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:${FKC[k]};margin-right:6px;vertical-align:-1px"></span>`;
+  const inp = (i, k, v, fn, st, un) => `<div class="row" style="margin-bottom:4px"><span>${dot(k)}${FKN[k]} bis</span><span style="width:34%"><input type="number" step="${st}" min="0.01" value="${un ? Math.round(v * 100) : v}" onchange="${fn}(${i},this.value)"></span></div>`;
+  return `<div class="card"><b>🎯 Fokus-Schwellen</b><div style="font-size:.74rem;color:var(--muted);margin:4px 0 8px">Es zählt immer die schlechtere Farbe aus <b>Tempo</b> (Restmuss in % ÷ Restzeit in %, 1,0 = genau im Plan) und <b>Auslastung</b> (offen ÷ noch mögliche Einheiten bei deinen Tages-Maxima). Über der letzten Auslastungs-Schwelle gilt ✖️.</div>
+    <div style="font-weight:600;margin:6px 0 4px">Tempo</div>${nm.map((k, i) => inp(i, k, t[i], 'setFokus', 0.05, false)).join('')}<div style="font-size:.76rem;color:var(--muted);margin:4px 0">Darüber: ${dot('s9')}${FKN.s9}</div>
+    <div style="font-weight:600;margin:10px 0 4px">Auslastung (%)</div>${nm.map((k, i) => inp(i, k, u[i], 'setFokusAu', 5, true)).join('')}
+    <div style="font-size:.76rem;color:var(--muted);margin:4px 0 8px">Darüber (mehr als nötig möglich): ${dot('x')}✖️ nicht mehr möglich</div><button class="btn btn-sec" onclick="state.fokusTh=null;state.fokusAu=null;save()">Auf Vorschlag zurücksetzen</button></div>`;
 }
 
 /* ---- Kraft & Heather auf "Heute" ---- */
@@ -1331,11 +1347,11 @@ function adjCands() {
   if (lw && lw <= wN) { let to = Math.round((lw - 1) * 10) / 10, why = `Du wiegst schon ${lw.toFixed(1)} kg, das Ziel für ${lbl(nx)} ist ${wN}.`; const o = A.ai.weight; if (o && o.to < wN) { to = o.to; why = o.why || why; } if (to < wN) out.push({ k: 'weight', name: 'Zielgewicht', icon: '⚖️', cur: wN, to, why, w: lw }); }
   return { nx, items: out.filter(x => A.done[x.k] === undefined), A };
 }
-function fkDays(ym, id) { const L = Object.keys(state.fkLog || {}).filter(d => d.startsWith(ym)); if (L.length < 5) return null; return { n: L.length, bad: L.filter(d => ['o', 'r'].includes(state.fkLog[d][id])).length, good: L.filter(d => ['g', 'done'].includes(state.fkLog[d][id])).length }; }
+function fkDays(ym, id) { const L = Object.keys(state.fkLog || {}).filter(d => d.startsWith(ym)); if (L.length < 5) return null; return { n: L.length, bad: L.filter(d => ['o', 'r', 's6', 's7', 's8', 's9'].includes(state.fkLog[d][id])).length, good: L.filter(d => ['g', 's2', 's3', 'done'].includes(state.fkLog[d][id])).length }; }
 async function adjAI() {
   const r = adjCands(); if (!r || aiBusy) return; const cf = aiCfg(); if (!cf.key) { toast('Erst den Schlüssel unter Ziele → KI-Auswertung eintragen.'); return; }
   const its = r.items.filter(x => x.k !== 'weight' || cf.sendWeight); if (!its.length) return; const ym = getBerlinDate().ym;
-  const lines2 = its.map(x => { if (x.k === 'weight') return `id=weight: aktuelles Gewicht ${x.w} kg, geplantes Ziel ${x.cur} kg`; const f = fkDays(ym, x.k); return `id=${x.k} (${x.name}): Monatsziel ${x.t}, geschafft ${x.n}, geplantes Ziel nächster Monat ${x.cur}, Regelvorschlag ${x.rule}${f ? `, an ${f.bad} von ${f.n} Tagen im Rückstand (Orange/Rot)` : ''}`; }).join('\n');
+  const lines2 = its.map(x => { if (x.k === 'weight') return `id=weight: aktuelles Gewicht ${x.w} kg, geplantes Ziel ${x.cur} kg`; const f = fkDays(ym, x.k); return `id=${x.k} (${x.name}): Monatsziel ${x.t}, geschafft ${x.n}, geplantes Ziel nächster Monat ${x.cur}, Regelvorschlag ${x.rule}${f ? `, an ${f.bad} von ${f.n} Tagen im Rückstand (Orange/Rot/Violett)` : ''}`; }).join('\n');
   const user = `Der Monat ${lbl(ym)} geht zu Ende. Bei diesen Punkten hat der Nutzer sein Ziel übertroffen:\n${lines2}\n\nAufgabe: Prüfe den Regelvorschlag (25 % des Überschusses, gerundet) für ${lbl(r.nx)}. Du darfst ihn bestätigen oder um höchstens 1 verändern und musst kurz begründen. Beim Gewicht nur ein niedrigeres Ziel (höchstens 1,5 kg unter dem aktuellen Gewicht). Antworte AUSSCHLIESSLICH mit einem JSON-Array im Format [{"id":"…","to":Zahl,"why":"max. 14 Wörter"}].`;
   aiBusy = true; render();
   try {
