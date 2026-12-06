@@ -230,7 +230,7 @@ function makeReport(ym) {
     return { name: c.name, icon: c.icon, n, t, rec, hrs: L.reduce((s, l) => s + (l.m || 0), 0) / 60 };
   });
   const rew = ['total', 'weight', ...CATS.map(c => c.id)].map(k => ({ k, text: rw(ym, k).text, ok: unlocked(ym, k) })).filter(r => r.text);
-  state.reports[ym] = { reise: reiseStage(ym), pct: ms.pct, all: ms.all, cats, w, tw, rew, words: state.logs.filter(l => l.date.startsWith(ym)).reduce((s, l) => s + (l.w || 0), 0), streak: streaks().best, pts: Math.round(monthPts(ym)), hrs: cats.reduce((s, x) => s + x.hrs, 0) };
+  state.reports[ym] = { reise: reiseStage(ym), over: ovEntries(ym).map(e => ({ n: e.name, l: ovOf(e.ratio) })).filter(x => x.l), pct: ms.pct, all: ms.all, cats, w, tw, rew, words: state.logs.filter(l => l.date.startsWith(ym)).reduce((s, l) => s + (l.w || 0), 0), streak: streaks().best, pts: Math.round(monthPts(ym)), hrs: cats.reduce((s, x) => s + x.hrs, 0) };
 }
 function checkReports() {
   const cut = getBerlinDate(-1).ym; let ch = false;
@@ -243,7 +243,7 @@ function vHistBase() {
   return ks.map(k => {
     const r = state.reports[k], miss = r.cats.filter(x => x.rec);
     return `<details class="card" ${histOpen === k ? 'open' : ''}><summary><b>${lbl(k)}</b> · ${r.pct} % ${r.all ? '✅' : '❌'}</summary>
-      <div style="font-size:.82rem;margin:8px 0">⏱ ${r.hrs.toFixed(0)} Std. · ⭐ ${r.pts || 0} Punkte · ✍️ ${r.words} Wörter · 🔥 Rekord-Serie ${r.streak}${r.reise ? ' · 🚀 Stufe ' + r.reise + ' ' + RN[r.reise - 1] : ''}<br>⚖️ ${r.w ? r.w.toFixed(1) + ' kg' : 'kein Gewicht'} / Ziel ${r.tw}${r.w && r.w > r.tw ? ` – ${(r.w - r.tw).toFixed(1)} kg drüber: Ernährung oder Zielgewicht prüfen.` : ''}</div>
+      <div style="font-size:.82rem;margin:8px 0">⏱ ${r.hrs.toFixed(0)} Std. · ⭐ ${r.pts || 0} Punkte · ✍️ ${r.words} Wörter · 🔥 Rekord-Serie ${r.streak}${r.reise ? ' · 🚀 Stufe ' + r.reise + ' ' + RN[r.reise - 1] : ''}${(r.over || []).length ? ' · ' + r.over.map(x => OV[x.l].i + ' ' + x.n).join(', ') : ''}<br>⚖️ ${r.w ? r.w.toFixed(1) + ' kg' : 'kein Gewicht'} / Ziel ${r.tw}${r.w && r.w > r.tw ? ` – ${(r.w - r.tw).toFixed(1)} kg drüber: Ernährung oder Zielgewicht prüfen.` : ''}</div>
       ${r.cats.map(x => `<div class="bar-row" style="margin:6px 0 0"><span class="bar-label">${x.icon} ${x.name}</span><div class="bar-track"><div class="bar-val" style="width:${x.t ? Math.min(100, x.n / x.t * 100) : 0}%"></div></div><span>${fmt(x.n)}/${x.t}</span></div>`).join('')}
       ${miss.length ? `<div style="margin-top:10px"><b>Verfehlt – Empfehlung</b>${miss.map(x => `<div class="mot">${x.icon} <b>${x.name}</b> (${fmt(x.n)}/${x.t}): ${x.rec}</div>`).join('')}</div>` : '<div class="mot">🎉 Alle Ziele erreicht!</div>'}
       ${r.rew.length ? `<div style="margin-top:10px"><b>Belohnungen</b>${r.rew.map(x => `<div class="mot">${x.ok ? (rw(k, x.k).got ? '✅' : '🎁') : '🔒'} ${esc(x.text)}</div>`).join('')}</div>` : ''}${aiBlock('month', k)}</details>`;
@@ -273,7 +273,7 @@ function fix() {
       Object.keys(state.rew).forEach(ym => ['dumb', 'band'].forEach(id => { const o = state.rew[ym][id]; if (o && o.text) state.wish.push({ id: 'w' + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36), text: o.text, size: o.size || 's' }); delete state.rew[ym][id]; }));
       Object.keys(state.prio).forEach(ym => { const p = state.prio[ym], m = x => mem.includes(x) ? 'kraft' : x; p.mine = (p.mine || ['', '']).map(m); p.app = [...new Set((p.app || []).map(m))]; if (p.mine[0] && p.mine[0] === p.mine[1]) p.mine[1] = ''; p.appInfo = (p.appInfo || []).filter(x => !mem.includes(x.id)); });
     } }
-  state.customDur = state.customDur || {}; state.customBudget = state.customBudget || {}; state.customWeekly = state.customWeekly || {}; state.customKMins = state.customKMins || {}; state.reise = state.reise || {}; state.reiseShown = state.reiseShown || {};
+  state.customDur = state.customDur || {}; state.customBudget = state.customBudget || {}; state.customWeekly = state.customWeekly || {}; state.customKMins = state.customKMins || {}; state.overShown = state.overShown || {}; state.reise = state.reise || {}; state.reiseShown = state.reiseShown || {};
   { const mg = state.cats.find(c => c.id === 'manga'); if (mg && mg.kind === 'pc') { mg.kind = 'min'; delete mg.pcMin; } }
   state.offDays = state.offDays || {}; state.ai = Object.assign({ day: {}, week: {}, month: {}, year: {} }, state.ai || {}); state.aiSkip = state.aiSkip || {};
   state.prio = state.prio || {}; state.lastQ = state.lastQ || {}; state.wish = state.wish || [];
@@ -360,7 +360,7 @@ function vGoals() {
     <b>🏆 Gesamtbelohnung (alles geschafft)</b><div style="height:6px"></div>${ri('total', 'Große Belohnung')}
     ${goalMode(ym) === 'full' ? '<button class="btn btn-sec" onclick="resetMonth()">Auf Plan zurücksetzen</button>' : ''}</div>
     ${wishCard()}
-    ${weekGoalsCard()}${fokusCard()}
+    ${weekGoalsCard()}${overInfoCard()}${fokusCard()}
     ${aiSettingsCard()}
     <div class="card"><b>🧩 Kategorien</b><div style="font-size:.74rem;color:var(--muted);margin:4px 0 8px">Neue Kategorien starten im Folgemonat, archivierte laufen bis Monatsende. Alte Einträge bleiben erhalten.</div>
     ${state.cats.filter(c => !c.to || c.to >= cur).map(c => `<div class="row" style="margin-bottom:6px"><span>${c.icon} ${esc(c.name)}${c.from > cur ? ' <span class="badge b-warn">ab ' + lbl(c.from) + '</span>' : ''}${c.to ? ' <span class="badge b-warn">endet ' + lbl(c.to) + '</span>' : ''}</span>${c.to ? `<button class="btn btn-sec" style="width:110px" onclick="unarch('${c.id}')">Behalten</button>` : `<button class="btn btn-sec" style="width:110px" onclick="archCat('${c.id}')">Archivieren</button>`}</div>`).join('')}
@@ -453,8 +453,8 @@ function logPts(l) {
   return (l.m || 0) / PTS_MIN * (isPrio(l.date.slice(0, 7), c) ? 2 : 1);
 }
 const ptsOn = ds => state.logs.reduce((s, l) => l.date === ds ? s + logPts(l) : s, 0) + (state.weights[ds] ? 2 : 0);
-const monthPts = ym => state.logs.reduce((s, l) => l.date.startsWith(ym) ? s + logPts(l) : s, 0) + Object.keys(state.weights).filter(d => d.startsWith(ym)).length * 2 + wkPtsMonth(ym);
-const totalPts = () => state.logs.reduce((s, l) => s + logPts(l), 0) + Object.keys(state.weights).length * 2 + wkPtsTotal();
+const monthPts = ym => state.logs.reduce((s, l) => l.date.startsWith(ym) ? s + logPts(l) : s, 0) + Object.keys(state.weights).filter(d => d.startsWith(ym)).length * 2 + wkPtsMonth(ym) + ovPtsMonth(ym);
+const totalPts = () => state.logs.reduce((s, l) => s + logPts(l), 0) + Object.keys(state.weights).length * 2 + wkPtsTotal() + ovPtsTotal();
 
 /* ---- Sprüche, Toast, Konfetti ---- */
 const themeOf = c => !c ? 'general' : c.id.startsWith('w_') ? 'write' : ({ bike: 'bike', row: 'row', dumb: 'dumb', band: 'band', corr: 'corr', book: 'book', manga: 'manga', movie: 'movie', clean: 'clean' })[c.id] || 'general';
@@ -1255,7 +1255,7 @@ function fokus(c, ym, today) {
 }
 const fkColor = c => FKC[fokus(c).lvl] || 'transparent';
 const fkDot = c => FK[fokus(c).lvl] || '';
-const fkBadge = c => { const f = fokus(c); return f.lvl === 'none' || f.lvl === 'done' ? '' : `<span class="fkb" title="Tempo ${f.tempo.toFixed(2)} · Auslastung ${Math.round(f.au * 100)} %">${FK[f.lvl]}${f.lvl === 'x' ? '' : ' ' + Math.round(f.score)}</span>`; };
+const fkBadge = c => { const f = fokus(c); return f.lvl === 'none' || f.lvl === 'done' ? ovBadge(c) : `<span class="fkb" title="Tempo ${f.tempo.toFixed(2)} · Auslastung ${Math.round(f.au * 100)} %">${FK[f.lvl]}${f.lvl === 'x' ? '' : ' ' + Math.round(f.score)}</span>`; };
 function catStatus(ym, ds, c) {
   const f = fokus(c, ym, ds), rt = esc(rw(ym, c.id).text) || 'noch keine Belohnung festgelegt';
   let hint;
@@ -1593,14 +1593,16 @@ function reiseBanner(ym, compact) {
     <div class="rb-c"><div class="rb-s">🚀 Monatsreise ${lbl(ym)}</div><div class="rb-t">Stufe ${n} · ${RN[n - 1]}</div><div class="rb-d2">${RD[n - 1]}</div><div class="rb-s2">Gesamtstand ${pct} % · ${nx}</div>
     <div class="rb-bar"><i style="width:${pp}%"></i>${dots}<span class="rb-r" style="left:${pp}%">🚀</span></div></div></div>`;
 }
-const todayReise = a => { reiseTrack(a.ym); return reiseBanner(a.ym); };
+const todayReise = a => { reiseTrack(a.ym); overTrack(a.ym); return reiseBanner(a.ym) + overWriteCard(a); };
 /* Fokus-Szenen auf den Kategorie-Karten */
 const FKI = l => l === 'done' ? 1 : l === 'x' ? 10 : /^s\d$/.test(l) ? parseInt(l.slice(1), 10) : 0;
 const fkDur = l => ({ s4: '5s', s5: '4s', s6: '2.6s', s7: '1.8s', s8: '1.2s', s9: '.8s' })[l] || '0s';
-const fkCls = c => (typeof ART === 'undefined' || !FKI(fokus(c).lvl)) ? '' : ' fks';
-const fkVars = c => { const l = fokus(c).lvl; return `;--fkc:${FKC[l] || 'transparent'};--fkd:${fkDur(l)}`; };
+const fkCls = c => { if (typeof ART === 'undefined') return ''; const o = ovLvlOf(c); if (o) return ' fks fks-o' + o; return FKI(fokus(c).lvl) ? ' fks' : ''; };
+const fkVars = c => { const o = ovLvlOf(c); if (o) return `;--fkc:${OV[o].c};--fkd:${['', '1.6s', '1.2s', '1s', '.9s'][o]}`; const l = fokus(c).lvl; return `;--fkc:${FKC[l] || 'transparent'};--fkd:${fkDur(l)}`; };
 function fkScene(c) {
-  if (typeof ART === 'undefined') return ''; const l = fokus(c).lvl, i = FKI(l); if (!i) return '';
+  if (typeof ART === 'undefined') return ''; const ov = ovLvlOf(c);
+  if (ov) return `<div class="fks-bg" style="background-image:url(${ART['o' + ov]})"></div><div class="fks-sh" style="background:linear-gradient(180deg,rgba(0,0,0,.3),rgba(0,0,0,.68))"></div>${ov >= 3 ? '<div class="fks-spin"></div>' : ''}<div class="fks-gl"></div>`;
+  const l = fokus(c).lvl, i = FKI(l); if (!i) return '';
   return `<div class="fks-bg" style="background-image:url(${ART['f' + i]})"></div><div class="fks-sh"></div><div class="fks-gl"${fkDur(l) === '0s' ? ' style="animation:none;opacity:.7"' : ''}></div>`;
 }
 /* Etappenkarte mit dem erreichten Symbol je Monat */
@@ -1625,6 +1627,73 @@ function etappenKarte() {
     <div style="font-size:.8rem;margin-bottom:6px">${info}</div>
     <svg class="map" viewBox="0 0 ${W} ${H}" role="img" aria-label="Straße mit ${ms.length} Monats-Etappen"><polyline class="road" points="${road}"/><polyline class="dash" points="${road}"/>${st}<text x="${tx}" y="${last.y + 9}" font-size="26" text-anchor="middle">🏆</text></svg>
     <div style="font-size:.72rem;color:var(--muted);margin-top:4px">Das Symbol zeigt die höchste Stufe der Monatsreise. Goldener Rand: alle Ziele geschafft · orange: ab 80 % · rot: darunter · blau: aktueller Monat. Tippen öffnet den Monat.</div></div>`;
+}
+
+
+/* ===== Update 13: Übererfüllung (Feuer, Blitz, Supernova, Galaxie) ===== */
+(function () {
+  try {
+    const st = document.createElement('style');
+    st.textContent = `
+.fks-spin{position:absolute;inset:-60%;z-index:-2;background:conic-gradient(from 0deg,rgba(255,255,255,0),rgba(255,255,255,.3),rgba(255,255,255,0) 25%,rgba(255,255,255,.22) 50%,rgba(255,255,255,0) 75%);animation:fkspin 10s linear infinite;mix-blend-mode:screen;pointer-events:none}
+.fks-o1 .fks-bg{animation:ovflick 1.3s ease-in-out infinite alternate}
+.fks-o2 .fks-bg{animation:ovflash 3s steps(1) infinite}
+.fks-o3 .fks-bg,.fks-o4 .fks-bg{animation:ovpulse 3.2s ease-in-out infinite alternate}
+.fks-o1,.fks-o2,.fks-o3,.fks-o4{border-color:var(--fkc)!important;box-shadow:0 0 14px -2px var(--fkc)}
+@keyframes fkspin{to{transform:rotate(360deg)}}
+@keyframes ovflick{from{transform:scale(1.08) translateY(3%)}to{transform:scale(1.16) translateY(-3%)}}
+@keyframes ovflash{0%,90%{filter:none}92%{filter:brightness(2.4)}94%{filter:none}96%{filter:brightness(1.9)}98%,100%{filter:none}}
+@keyframes ovpulse{from{transform:scale(1.06)}to{transform:scale(1.2)}}
+@media (prefers-reduced-motion:reduce){.fks-spin,.fks-o1 .fks-bg,.fks-o2 .fks-bg,.fks-o3 .fks-bg,.fks-o4 .fks-bg{animation:none}}`;
+    document.head.appendChild(st);
+  } catch (e) {}
+})();
+const OV = [null, { n: 'Feuer', i: '🔥', p: 120, b: 10, c: '#ff7a1a' }, { n: 'Blitz', i: '⚡', p: 150, b: 25, c: '#4aa8ff' }, { n: 'Supernova', i: '🌟', p: 200, b: 50, c: '#d24bff' }, { n: 'Galaxie', i: '🌀', p: 300, b: 100, c: '#ff78dc' }];
+const ovOf = r => r >= 3 ? 4 : r >= 2 ? 3 : r >= 1.5 ? 2 : r >= 1.2 ? 1 : 0;
+function ovEntries(ym) {
+  const g = getEffectiveTargets(ym, state), cfg = getMonthConfig(ym, state), out = [];
+  for (const c of state.cats) {
+    if (!active(c, ym) || c.grp || WK_WRITE.includes(c.id) || c.day || isFilm(c)) continue;
+    const T = g.eff[c.id]; if (!(T > 0)) continue; out.push({ id: c.id, name: c.name, icon: c.icon, ratio: cnt(ym, c.id) / T });
+  }
+  const wc = WK_WRITE.filter(k => state.cats.some(c => c.id === k && active(c, ym))), tm = wc.reduce((s, k) => s + (g.eff[k] || 0) * (cfg.d[k] || 0), 0);
+  if (tm > 0) { const dn = state.logs.reduce((s, l) => l.date.startsWith(ym) && wc.includes(l.cat) ? s + (l.m || 0) : s, 0); out.push({ id: 'write', name: 'Schreiben gesamt', icon: '✍️', ratio: dn / tm }); }
+  return out;
+}
+function ovLvlOf(c, ym) {
+  ym = ym || activeDate().ym; const T = getEffectiveTargets(ym, state).eff[c.id];
+  if (!(T > 0) || c.day || isFilm(c) || WK_WRITE.includes(c.id)) return 0; return ovOf(cnt(ym, c.id) / T);
+}
+function ovPtsMonth(ym) {
+  if (ym < '2026-12' || ym > getBerlinDate().ym) return 0; let p = 0;
+  for (const e of ovEntries(ym)) { const l = ovOf(e.ratio); for (let k = 1; k <= l; k++) p += OV[k].b; } return p;
+}
+const ovPtsTotal = () => { const cur = getBerlinDate().ym; return allMonths().filter(k => k <= cur).reduce((s, k) => s + ovPtsMonth(k), 0); };
+const ovBadge = c => { const l = ovLvlOf(c); return l ? `<span class="fkb" style="background:${OV[l].c};color:#fff">${OV[l].i} ${OV[l].n}</span>` : ''; };
+function celebrateOver(l, e, tries) {
+  if (typeof ART === 'undefined') return;
+  if (document.getElementById('celeb')) { if ((tries || 0) < 2) setTimeout(() => celebrateOver(l, e, (tries || 0) + 1), 6800); return; }
+  const bonus = OV.slice(1, l + 1).reduce((s, o) => s + o.b, 0), d = document.createElement('div'); d.id = 'celeb'; d.onclick = () => d.remove();
+  d.innerHTML = `<div class="cl-bg" style="background-image:url(${ART['o' + l]})"></div><div class="cl-t"><div class="cl-s">${esc(e.name)} · ${Math.round(e.ratio * 100)} % des Monatsziels</div><div class="cl-n">${OV[l].i} ${OV[l].n}!</div><div class="cl-d">Übererfüllung ab ${OV[l].p} % · Bonus +${OV[l].b} Punkte (insgesamt +${bonus})</div><div class="cl-h">Tippen zum Schließen</div></div>`;
+  document.body.appendChild(d); try { navigator.vibrate && navigator.vibrate([80, 40, 80, 40, 160]); } catch (x) {} setTimeout(() => { if (d.parentNode) d.remove(); }, 6500);
+}
+function overTrack(ym) {
+  if (ym !== getBerlinDate().ym) return; state.overShown = state.overShown || {}; let ch = false, best = null;
+  for (const e of ovEntries(ym)) {
+    const l = ovOf(e.ratio), k = ym + '|' + e.id, sh = state.overShown[k];
+    if (sh === undefined) { state.overShown[k] = l; ch = true; } else if (l > sh) { state.overShown[k] = l; ch = true; if (!best || l > best.l) best = { l, e }; } else if (l < sh) { state.overShown[k] = l; ch = true; }
+  }
+  if (ch) persist(); if (best) setTimeout(() => celebrateOver(best.l, best.e), 900);
+}
+function overWriteCard(a) {
+  if (typeof ART === 'undefined') return ''; const e = ovEntries(a.ym).find(x => x.id === 'write'), l = e ? ovOf(e.ratio) : 0; if (!l) return '';
+  return `<div class="card rb" style="--rc:${OV[l].c}"><div class="rb-bg" style="background-image:url(${ART['o' + l]});background-position:50% 45%"></div><div class="rb-sh"></div><div class="rb-c"><div class="rb-s">✍️ Schreiben gesamt</div><div class="rb-t">${OV[l].i} ${OV[l].n}</div><div class="rb-s2">${Math.round(e.ratio * 100)} % des Monatsziels · Bonus +${OV.slice(1, l + 1).reduce((s, o) => s + o.b, 0)} Punkte</div></div></div>`;
+}
+function overInfoCard() {
+  const ym = selMonth, es = ym <= getBerlinDate().ym ? ovEntries(ym).filter(e => ovOf(e.ratio) > 0) : [];
+  return `<div class="card"><b>🔥 Übererfüllung</b><div style="font-size:.78rem;color:var(--muted);margin:4px 0 6px">Wer sein Monatsziel übertrifft, bekommt Stufen und Bonuspunkte (einmal pro Kategorie und Monat). Gilt für alle Kategorien außer 0 €-Tag, Kalorien und Film. Schreiben zählt als Summe, Kraft & Heather als Gruppe.</div>
+    ${[1, 2, 3, 4].map(k => `<div class="row" style="margin:3px 0;font-size:.85rem"><span>${OV[k].i} <b>${OV[k].n}</b> ab ${OV[k].p} %</span><span>+${OV[k].b} Punkte</span></div>`).join('')}
+    ${es.length ? `<div style="font-size:.78rem;margin-top:6px">Dieser Monat: ${es.map(e => `${e.icon} ${esc(e.name)} ${OV[ovOf(e.ratio)].i}`).join(' · ')}</div>` : ''}</div>`;
 }
 
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
