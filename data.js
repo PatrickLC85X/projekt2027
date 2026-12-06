@@ -21,7 +21,7 @@ const DUR = {
   bike:[30,30,30,30,30,30,60,45,45,45,60,60,60], row:[10,10,10,20,20,20,20,20,30,30,30,30,30],
   dumb:[10,10,10,10,15,20,25,30,30,30,30,30,30], band:[10,10,10,10,15,20,25,30,30,30,30,30,30],
   w_short:[15,20,30,30,30,30,30,30,30,30,30,30,30], w_day:[60,60,60,60,60,60,90,120,120,120,120,120,120],
-  w_we:[180,180,180,240,300,360,360,360,360,360,360,360,360], book:Array(13).fill(15), clean:Array(13).fill(20), heather:Array(13).fill(20), kraft:Array(13).fill(10)
+  w_we:[180,180,180,240,300,360,360,360,360,360,360,360,360], book:Array(13).fill(10), clean:Array(13).fill(20), heather:Array(13).fill(20), kraft:Array(13).fill(10)
 };
 const DEFCATS = [
   { id:'bike', name:'Fahrrad / Spazieren', icon:'🚴', kind:'min' }, { id:'row', name:'Rudern', icon:'🚣', kind:'min' },

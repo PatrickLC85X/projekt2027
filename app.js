@@ -261,7 +261,7 @@ function fix() {
   state.lastBackup = state.lastBackup || Date.now();
   if (!state.cats) state.cats = DEFCATS.map(c => ({ ...c }));
   ['zero', 'kcal'].forEach(id => { if (!state.cats.some(c => c.id === id)) { const d = DEFCATS.find(c => c.id === id); if (d) state.cats.push({ ...d }); } });
-  state.adj = state.adj || {}; state.fokusTh = state.fokusTh || [1, 1.25, 1.6]; state.planW = state.planW || {}; state.planSeen = state.planSeen || {}; state.fkLog = state.fkLog || {};
+  state.adj = state.adj || {}; state.fokusTh = state.fokusTh || [1, 1.25, 1.6]; if (!state.mig7) { state.mig7 = 1; Object.keys(state.customDur || {}).forEach(ym => { if (state.customDur[ym]) delete state.customDur[ym].book; }); } state.planW = state.planW || {}; state.planSeen = state.planSeen || {}; state.fkLog = state.fkLog || {};
   { const bk = state.cats.find(c => c.id === 'bike'); if (bk && bk.name === 'Fahrrad') bk.name = 'Fahrrad / Spazieren';
     ['dumb', 'band'].forEach(id => { const c = state.cats.find(x => x.id === id); if (c) c.grp = 'kraft'; });
     ['heather', 'kraft'].forEach(id => { if (!state.cats.some(c => c.id === id)) { const d = DEFCATS.find(c => c.id === id); if (d) state.cats.push(JSON.parse(JSON.stringify(d))); } });
@@ -543,7 +543,7 @@ function dayPlan(ds) {
     const before = state.logs.filter(l => l.cat === c.id && l.date.startsWith(ym) && l.date < ds).reduce((s, l) => s + (l.m || 0), 0);
     const total = t * unit, deficit = Math.min(total, total * capTo / capAll) - before;
     if (deficit < unit * .5) continue;
-    const mu = maxUnits(c, ds, unit), units = Math.max(1, Math.min(Math.round(deficit / unit), mu));
+    const mu = maxUnits(c, ds, unit), units = Math.max(1, Math.min(Math.round(deficit / unit), Math.max(1, Math.floor(mu + 1e-9))));
     const kp = c.grp ? kraftParts(ym) : null, pp = kp ? kp.parts.find(x => x.c.id === c.id) : null;
     items.push({ c, unit, units, min: units * unit, ratio: deficit / total, prio: isPrio(ym, c) ? 1 : 0, mn: pp && pp.done < pp.min ? 1 : 0 });
   }
@@ -1177,16 +1177,14 @@ function vHist() {
 /* ===== Update 6: Kraft-Gruppe, Fokus mit Tempo, Maxima, Prognose-Karten ===== */
 /* Maximum pro Tag (nur für die Rechnung "noch möglich?", Eintragen geht immer mehr) */
 const DMAX = {
-  bike: { u: 4 }, row: { m: 40 }, dumb: { m: 20 }, band: { m: 20 }, heather: { m: 20 }, kraft: { u: 6 },
-  w_short: { w: 1 }, w_day: { w: 1 }, w_we: { w: 1 }, corr: { w: 1 }, book: { m: 120 }, manga: { m: 120 }, movie: { u: 2 }, clean: { u: 4 }, zero: { u: 1 }, kcal: { u: 1 }
+  bike: { u: 4 }, row: { m: 20 }, dumb: { m: 10 }, band: { m: 10 }, heather: { m: 20 }, kraft: { u: 4 },
+  w_short: { m: 30 }, w_day: { m: 60 }, w_we: { m: 180 }, corr: { m: 30 }, book: { m: 15 }, manga: { m: 15 }, movie: { u: 1 }, clean: { u: 1 }, zero: { u: 1 }, kcal: { u: 1 }
 };
-const WMAX = { wd: 180, we: 360 };
 function unitOf(c, cfg) { return c.kind === 'pc' ? (c.pcMin > 0 ? c.pcMin : 1) : (cfg.d[c.id] || 30); }
 function maxUnits(c, s, unit) {
   const m = DMAX[c.id]; if (!m) return Infinity;
   if (m.u !== undefined) return m.u;
-  if (m.m !== undefined) return Math.max(1, Math.floor(m.m / unit));
-  return Math.max(1, Math.floor((isWE(s) ? WMAX.we : WMAX.wd) / unit));
+  return Math.max(1, m.m / unit);
 }
 const kraftMembers = c => c.members.map(id => state.cats.find(x => x.id === id)).filter(Boolean);
 function kraftParts(ym) {
@@ -1223,7 +1221,8 @@ function fokus(c, ym, today) {
   const el = s => ty === 'any' || (ty === 'we' ? isWE(s) : !isWE(s));
   const Dtot = usable.filter(el).length, remAll = usable.filter(s => s >= today), Rel = remAll.filter(el).length;
   const todayL = id => state.logs.filter(l => l.date === today && l.cat === id), todayMin = id => todayL(id).reduce((q, l) => q + (l.m || 0), 0);
-  const capOf = (cc, u, tu) => remAll.reduce((q, x) => { const mu = maxUnits(cc, x, u); return q + (x === today ? Math.max(0, mu - tu) : mu); }, 0);
+  const capDays = ['w_day', 'w_we'].includes(c.id) ? remAll.filter(el) : remAll;
+  const capOf = (cc, u, tu) => capDays.reduce((q, x) => { const mu = maxUnits(cc, x, u); return q + (x === today ? Math.max(0, mu - tu) : mu); }, 0);
   const tdU = c.group ? kraftMembers(c).reduce((q, m) => q + todayMin(m.id), 0) / 10 : (c.kind === 'pc' ? todayL(c.id).length : todayMin(c.id) / unit);
   const timeShare = Dtot > 0 ? Rel / Dtot : 0, tempoOf = (o, tt) => (tt > 0 && o > 0) ? (timeShare > 0 ? (o / tt) / timeShare : 99) : 0;
   let tempo = tempoOf(open, T), imp = open > capOf(c, unit, tdU) + 1e-9, need = [];
