@@ -1376,6 +1376,46 @@ function planRemind() {
   return `<div class="card rem rem${left <= 2 ? 2 : left <= 5 ? 1 : 0}" onclick="goTab('year',4)"><b>🎯 Jahresplan ${y} festlegen</b><div style="font-size:.8rem;margin-top:3px">Zielgewicht je Monat – noch ${left} Tag${left > 1 ? 'e' : ''} (bis 15.01.). Tippen zum Eintragen.</div></div>`;
 }
 
+
+/* ===== Update 8: Jahresgraph Gewicht mit 52 Wochen ===== */
+function isoWeeks(y) {
+  const d = new Date(`${y}-01-04T12:00:00`); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); const out = [];
+  for (;;) { const s = d.toISOString().slice(0, 10); if (addDays(s, 3).slice(0, 4) !== String(y)) break; out.push(s); d.setDate(d.getDate() + 7); }
+  return out;
+}
+function smoothPath(pts, X, Y) {
+  const n = pts.length; if (n < 2) return ''; const d = [], m = [];
+  for (let k = 0; k < n - 1; k++) d.push((pts[k + 1].y - pts[k].y) / (pts[k + 1].x - pts[k].x || 1));
+  m[0] = d[0]; m[n - 1] = d[n - 2]; for (let k = 1; k < n - 1; k++) m[k] = d[k - 1] * d[k] <= 0 ? 0 : (d[k - 1] + d[k]) / 2;
+  for (let k = 0; k < n - 1; k++) { if (d[k] === 0) { m[k] = 0; m[k + 1] = 0; continue; } const a = m[k] / d[k], b = m[k + 1] / d[k], s = a * a + b * b; if (s > 9) { const t = 3 / Math.sqrt(s); m[k] = t * a * d[k]; m[k + 1] = t * b * d[k]; } }
+  let p = `M${X(pts[0].x)},${Y(pts[0].y)}`;
+  for (let k = 0; k < n - 1; k++) { const h = pts[k + 1].x - pts[k].x; p += ` C${X(pts[k].x + h / 3)},${Y(pts[k].y + m[k] * h / 3)} ${X(pts[k + 1].x - h / 3)},${Y(pts[k + 1].y - m[k + 1] * h / 3)} ${X(pts[k + 1].x)},${Y(pts[k + 1].y)}`; }
+  return p;
+}
+function weightYearChart() {
+  const y = selYear, wk = isoWeeks(y), N = wk.length, W = 340, H = 200, L = 34, R = 10, T = 10, B = 22;
+  const idxOf = ds => { let r = 0; wk.forEach((s, i) => { if (s <= ds) r = i; }); return r; };
+  const avg = wk.map((s, i) => { const e = addDays(s, 6), v = Object.keys(state.weights).filter(d => d >= s && d <= e).map(d => state.weights[d]); return v.length ? { x: i, y: Math.round(v.reduce((a, b) => a + b, 0) / v.length * 100) / 100, l: `KW ${i + 1}` } : null; }).filter(Boolean);
+  const plan = [], adj = [], prev = prevYm(`${y}-01`);
+  if (prev >= '2026-12') { plan.push({ x: 0, y: planBase(prev) }); adj.push({ x: 0, y: getMonthConfig(prev, state).w }); }
+  for (let m = 1; m <= 12; m++) {
+    const ym = `${y}-${pad(m)}`; if (ym < '2026-12') continue; const last = `${ym}-${pad(new Date(Number(y), m, 0).getDate())}`, i = idxOf(last);
+    if (plan.length && plan[plan.length - 1].x === i) { plan[plan.length - 1].y = planBase(ym); adj[adj.length - 1].y = getMonthConfig(ym, state).w; } else { plan.push({ x: i, y: planBase(ym) }); adj.push({ x: i, y: getMonthConfig(ym, state).w }); }
+  }
+  const ys = [...avg, ...plan, ...adj].map(p => p.y);
+  if (!ys.length) return '<div style="font-size:.8rem;color:var(--muted);margin:8px 0">Noch keine Daten für dieses Jahr.</div>';
+  let lo = Math.floor(Math.min(...ys) - 0.5), hi = Math.ceil(Math.max(...ys) + 0.5); if (hi - lo < 2) hi = lo + 2;
+  const X = x => L + x / Math.max(1, N - 1) * (W - L - R), Y = v => T + (hi - v) / (hi - lo) * (H - T - B);
+  let s = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto" role="img" aria-label="Gewicht pro Woche ${y}">`;
+  for (let i = 0; i <= 4; i++) { const v = lo + (hi - lo) * i / 4; s += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--border)"/><text x="${L - 4}" y="${Y(v) + 3}" font-size="9" text-anchor="end" fill="var(--muted)">${v.toFixed(1).replace('.0', '')}</text>`; }
+  for (let m = 1; m <= 12; m++) s += `<text x="${X(idxOf(`${y}-${pad(m)}-01`))}" y="${H - 6}" font-size="9" fill="var(--muted)">${MN[m - 1].slice(0, 1)}</text>`;
+  const line = (pts, col, dash) => pts.length > 1 ? `<path d="${smoothPath(pts, X, Y)}" fill="none" stroke="${col}" stroke-width="2" ${dash ? 'stroke-dasharray="5 3"' : ''}/>` : pts.map(p => `<circle cx="${X(p.x)}" cy="${Y(p.y)}" r="3" fill="${col}"/>`).join('');
+  s += line(plan, 'var(--text)', false) + line(adj, '#ef4444', false);
+  if (avg.length > 1) s += `<polyline fill="none" stroke="var(--primary)" stroke-width="2" stroke-linejoin="round" points="${avg.map(p => `${X(p.x)},${Y(p.y)}`).join(' ')}"/>`;
+  s += avg.map(p => `<circle cx="${X(p.x)}" cy="${Y(p.y)}" r="2.5" fill="var(--primary)"><title>${p.l}: ${p.y} kg</title></circle>`).join('');
+  return s + `</svg><div style="font-size:.72rem;color:var(--muted)"><span style="color:var(--text)">━</span> Jahresplan &nbsp; <span style="color:#ef4444">━</span> angepasstes Ziel &nbsp; <span style="color:var(--primary)">━</span> Gewicht (Wochenschnitt, ${N} Wochen)</div>`;
+}
+
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js');
 render();
