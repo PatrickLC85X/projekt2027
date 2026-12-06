@@ -1242,14 +1242,14 @@ function fokus(c, ym, today) {
 }
 const fkColor = c => FKC[fokus(c).lvl] || 'transparent';
 const fkDot = c => FK[fokus(c).lvl] || '';
-const fkBadge = c => { const f = fokus(c); return f.lvl === 'none' || f.lvl === 'done' ? '' : `<span class="fkb" title="Tempo ${f.tempo.toFixed(2)}">${FK[f.lvl]}${f.lvl === 'x' ? '' : ' ' + (f.tempo >= 10 ? '9+' : f.tempo.toFixed(1))}</span>`; };
+const fkBadge = c => { const f = fokus(c); return f.lvl === 'none' || f.lvl === 'done' ? '' : `<span class="fkb" title="Tempo ${f.tempo.toFixed(2)}">${FK[f.lvl]}${f.lvl === 'x' ? '' : ' ' + (f.tempo >= 10 ? '9+' : f.tempo.toFixed(3))}</span>`; };
 function catStatus(ym, ds, c) {
   const f = fokus(c, ym, ds), rt = esc(rw(ym, c.id).text) || 'noch keine Belohnung festgelegt';
   let hint;
   if (f.lvl === 'none') return { lvl: 'none', tempo: 0, txt: `${c.icon} ${c.name}: kein Ziel diesen Monat.` };
   if (f.lvl === 'done') hint = 'Ziel erreicht – ' + (rw(ym, c.id).got ? 'Belohnung eingelöst.' : 'Belohnung wartet!');
   else if (f.lvl === 'x') hint = 'rechnerisch nicht mehr erreichbar – hol trotzdem so viel wie möglich raus.';
-  else hint = `noch ${fmt(Math.round(f.open * 10) / 10)}×${durTxt(ym, c)} in ${f.Rel} Tagen · Tempo ${f.tempo.toFixed(1)}${f.need && f.need.length ? ' · Minimum fehlt: ' + f.need.map(x => `${x.name} ${x.open}`).join(', ') : ''}`;
+  else hint = `noch ${fmt(Math.round(f.open * 10) / 10)}×${durTxt(ym, c)} in ${f.Rel} Tagen · Tempo ${f.tempo.toFixed(3)}${f.need && f.need.length ? ' · Minimum fehlt: ' + f.need.map(x => `${x.name} ${x.open}`).join(', ') : ''}`;
   return { lvl: f.lvl, tempo: f.tempo || 0, txt: `${c.icon} ${c.name}: ${hint} 🎁 ${rt}` };
 }
 function fkSnap(L, ds) {
