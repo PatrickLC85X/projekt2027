@@ -261,7 +261,7 @@ function fix() {
   state.lastBackup = state.lastBackup || Date.now();
   if (!state.cats) state.cats = DEFCATS.map(c => ({ ...c }));
   ['zero', 'kcal'].forEach(id => { if (!state.cats.some(c => c.id === id)) { const d = DEFCATS.find(c => c.id === id); if (d) state.cats.push({ ...d }); } });
-  state.adj = state.adj || {}; state.fokusTh = state.fokusTh || [1, 1.25, 1.6]; state.fkLog = state.fkLog || {};
+  state.adj = state.adj || {}; state.fokusTh = state.fokusTh || [1, 1.25, 1.6]; state.planW = state.planW || {}; state.planSeen = state.planSeen || {}; state.fkLog = state.fkLog || {};
   { const bk = state.cats.find(c => c.id === 'bike'); if (bk && bk.name === 'Fahrrad') bk.name = 'Fahrrad / Spazieren';
     ['dumb', 'band'].forEach(id => { const c = state.cats.find(x => x.id === id); if (c) c.grp = 'kraft'; });
     ['heather', 'kraft'].forEach(id => { if (!state.cats.some(c => c.id === id)) { const d = DEFCATS.find(c => c.id === id); if (d) state.cats.push(JSON.parse(JSON.stringify(d))); } });
@@ -624,7 +624,7 @@ function writeStats() {
 /* ---- Heute ---- */
 function vToday() {
   const a = activeDate(), { eff } = getEffectiveTargets(a.ym, state), cfg = getMonthConfig(a.ym, state);
-  let h = reportBanner() + backupCard() + aiCard() + adjCard() + remindCard() + planCard(a) + motivHtml(a) + rankCard() + coachHtml(a) + `<div class="card"><div class="row" style="margin:0"><b>⚖️ Gewicht (kg)</b><span style="width:42%"><input type="number" step="0.1" inputmode="decimal" placeholder="z. B. 102.4" value="${state.weights[a.ds] || ''}" onchange="setW(this.value)"></span></div></div><div class="grid">`;
+  let h = reportBanner() + backupCard() + planRemind() + aiCard() + adjCard() + remindCard() + planCard(a) + motivHtml(a) + rankCard() + coachHtml(a) + `<div class="card"><div class="row" style="margin:0"><b>⚖️ Gewicht (kg)</b><span style="width:42%"><input type="number" step="0.1" inputmode="decimal" placeholder="z. B. 102.4" value="${state.weights[a.ds] || ''}" onchange="setW(this.value)"></span></div></div><div class="grid">`;
   for (const c of CATS) {
     if (c.group) { h += kraftCard(a); continue; }
     const n = cnt(a.ym, c.id), t = eff[c.id], tl = state.logs.filter(l => l.date === a.ds && l.cat === c.id), mins = tl.reduce((s, l) => s + (l.m || 0), 0);
@@ -642,7 +642,7 @@ function render() {
   if (!selMonth) selMonth = activeDate().ym;
   const cm = getBerlinDate().ym; ensureApp(cm); if (selMonth <= cm) ensureApp(selMonth);
   checkReports(); CATS = state.cats.filter(c => active(c, tab === 'today' ? activeDate().ym : selMonth) && !c.grp); renderHeader(); navDot();
-  $('#app').innerHTML = { today: vToday, book: vBook, goals: vGoals, month: vMonth, year: () => etappenKarte() + rankDetail() + vYear(), rewards: vRewards, hist: vHist }[tab]();
+  $('#app').innerHTML = { today: vToday, book: vBook, goals: vGoals, month: vMonth, year: () => etappenKarte() + rankDetail() + vYear() + planYearCard(), rewards: vRewards, hist: vHist }[tab]();
 }
 
 
@@ -844,12 +844,12 @@ function setB(k, v) {
 }
 function setMW(v) {
   const ym = selMonth, mode = goalMode(ym); if (mode === 'locked') return; const n = parseFloat(String(v).replace(',', '.')); if (!(n > 0)) return;
-  if (mode === 'up' && n > getMonthConfig(ym, state).w) return blocked();
+  if (mode === 'up' && n > Math.max(getMonthConfig(ym, state).w, planBase(ym))) return blocked();
   state.customWeights[ym] = n; save();
 }
 function goalsHint(ym) {
   const m = goalMode(ym), r = canEditRew(ym);
-  return `${m === 'full' ? 'Ziele, Dauer, Zeitbudget und Prios sind bis zum 3. frei änderbar.' : m === 'up' ? 'Nach dem 3. kannst du Ziele, Dauer und Zeitbudget nur noch erhöhen (Zielgewicht nur senken).' : '🔒 Dieser Monat ist abgeschlossen.'} ${r ? 'Belohnungen kannst du bis zum 10. eintragen.' : '🔒 Belohnungen gesperrt (nach dem 10.).'}`;
+  return `${m === 'full' ? 'Ziele, Dauer, Zeitbudget und Prios sind bis zum 3. frei änderbar.' : m === 'up' ? 'Nach dem 3. kannst du Ziele, Dauer und Zeitbudget nur noch erhöhen. Das Zielgewicht darfst du nur senken oder bis zum Plan-Wert zurücksetzen.' : '🔒 Dieser Monat ist abgeschlossen.'} ${r ? 'Belohnungen kannst du bis zum 10. eintragen.' : '🔒 Belohnungen gesperrt (nach dem 10.).'}`;
 }
 
 /* ---- Mehr Zeit durch Urlaubstage: Vorschlag ---- */
@@ -1352,6 +1352,28 @@ function kraftDurRow(ym) {
   const k = state.cats.find(c => c.group); if (!k) return ''; const cfg = getMonthConfig(ym, state), dis = goalMode(ym) === 'locked' ? 'disabled' : '', kp = kraftParts(ym);
   return `<div style="font-size:.74rem;color:var(--muted);margin:2px 0 6px">Minimum je Teil: ${kp.parts.map(p => `${esc(p.c.name)} ${p.min}`).join(' · ')} Punkte (1 Punkt = 10 Min.)</div>
     <div style="font-size:.74rem;color:var(--muted);margin-bottom:4px">Standard-Minuten je Eintrag</div>${kraftMembers(k).map(m => `<div class="row" style="margin-bottom:4px"><span>${m.icon} ${esc(m.name)}</span><span style="width:30%"><input type="number" list="durs" ${dis} value="${cfg.d[m.id]}" onchange="setD('${m.id}',this.value)"></span></div>`).join('')}<div style="height:8px"></div>`;
+}
+
+
+/* ===== Update 7: Jahresplan Zielgewicht bearbeiten ===== */
+const planBase = ym => (state.planW && state.planW[ym] !== undefined) ? state.planW[ym] : (PLAN[ym] || PLAN['2027-12']).w;
+const canEditPlan = y => getBerlinDate().ds <= `${y}-01-15`;
+function setPlanW(ym, v) {
+  const y = ym.slice(0, 4), n = parseFloat(String(v).replace(',', '.')); if (!canEditPlan(y) || !(n > 30 && n < 400)) { render(); return; }
+  state.planW = state.planW || {}; state.planW[ym] = Math.round(n * 10) / 10; state.planSeen = state.planSeen || {}; state.planSeen[y] = 1; save();
+}
+function planSeenOk(y) { state.planSeen = state.planSeen || {}; state.planSeen[y] = 1; save(); }
+function planYearCard() {
+  const y = selYear, ed = canEditPlan(y), ms = allMonths().filter(k => k.startsWith(y));
+  return `<div class="card"><b>🎯 Jahresplan Zielgewicht ${y}</b><div style="font-size:.74rem;color:var(--muted);margin:4px 0 8px">${ed ? `Das Zielgewicht je Monat legst du bis zum 15.01.${y} fest. Danach ist der Jahresplan gesperrt. Dein Monatsziel unter „Ziele“ kannst du weiter anpassen.` : `🔒 Gesperrt seit dem 16.01.${y}.`}</div>
+    ${ms.map(ym => `<div class="row" style="margin-bottom:4px"><span>${lbl(ym)}</span><span style="width:30%"><input type="number" step="0.1" ${ed ? '' : 'disabled'} value="${planBase(ym)}" onchange="setPlanW('${ym}',this.value)"></span></div>`).join('')}
+    ${ed && Number(y) > 2026 && !(state.planSeen || {})[y] ? `<button class="btn btn-sec" style="margin-top:6px" onclick="planSeenOk('${y}')">Plan so lassen</button>` : ''}</div>`;
+}
+function planRemind() {
+  const t = getBerlinDate(), y = t.ds.slice(0, 4); if (t.ds < `${y}-01-01` || t.ds > `${y}-01-15` || y < '2027') return '';
+  if ((state.planSeen || {})[y]) return '';
+  const left = 16 - Number(t.ds.slice(8));
+  return `<div class="card rem rem${left <= 2 ? 2 : left <= 5 ? 1 : 0}" onclick="goTab('year',4)"><b>🎯 Jahresplan ${y} festlegen</b><div style="font-size:.8rem;margin-top:3px">Zielgewicht je Monat – noch ${left} Tag${left > 1 ? 'e' : ''} (bis 15.01.). Tippen zum Eintragen.</div></div>`;
 }
 
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist();

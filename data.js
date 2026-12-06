@@ -47,7 +47,7 @@ function baseDur(id, ym) { const a = DUR[id]; if (!a) return null; const i = MK.
 function getMonthConfig(ym, st) {
   const b = PLAN[ym] || PLAN['2027-12'], t = {}, d = {};
   for (const c of st.cats) { t[c.id] = b.t[c.id] ?? c.defCount ?? 0; d[c.id] = baseDur(c.id, ym) ?? c.defMin ?? 30; }
-  return { label: lbl(ym), w: st.customWeights?.[ym] ?? b.w, t: { ...t, ...(st.customTargets?.[ym] || {}) }, d: { ...d, ...(st.customDur?.[ym] || {}) } };
+  return { label: lbl(ym), w: st.customWeights?.[ym] ?? (st.planW?.[ym] ?? b.w), t: { ...t, ...(st.customTargets?.[ym] || {}) }, d: { ...d, ...(st.customDur?.[ym] || {}) } };
 }
 function getEffectiveTargets(ym, st) {
   const cfg = getMonthConfig(ym, st), [y, m] = ym.split('-').map(Number), days = new Date(y, m, 0).getDate();
