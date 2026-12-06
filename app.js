@@ -45,7 +45,7 @@ function coachHtml(a) {
 /* Buch */
 function setBook(k, v) { const n = parseInt(v); if (n >= 0) state.book[k] = n; save(); }
 /* Ziele */
-function resetMonth() { delete state.customTargets[selMonth]; delete state.customWeights[selMonth]; delete state.customDur[selMonth]; delete state.customBudget[selMonth]; save(); }
+function resetMonth() { delete state.customTargets[selMonth]; delete state.customWeights[selMonth]; delete state.customDur[selMonth]; delete state.customBudget[selMonth]; if (state.customWeekly) delete state.customWeekly[selMonth]; if (state.customKMins) delete state.customKMins[selMonth]; save(); }
 function exportData() {
   state.lastBackup = Date.now(); localStorage.setItem(KEY, JSON.stringify(state));
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(state)], { type: 'application/json' }));
@@ -115,7 +115,7 @@ function unlocked(ym, k) {
   if (k === 'total') return monthStats(ym).all;
   const g = getEffectiveTargets(ym, state);
   if (k === 'weight') { const w = weightOf(ym); return !!w && w <= g.targetWeight; }
-  return g.eff[k] > 0 && cnt(ym, k) >= g.eff[k];
+  return g.eff[k] > 0 && cnt(ym, k) >= g.eff[k] && !wkRedFor(ym, k);
 }
 
 /* Wörter-Verknüpfung */
@@ -273,7 +273,8 @@ function fix() {
       Object.keys(state.rew).forEach(ym => ['dumb', 'band'].forEach(id => { const o = state.rew[ym][id]; if (o && o.text) state.wish.push({ id: 'w' + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36), text: o.text, size: o.size || 's' }); delete state.rew[ym][id]; }));
       Object.keys(state.prio).forEach(ym => { const p = state.prio[ym], m = x => mem.includes(x) ? 'kraft' : x; p.mine = (p.mine || ['', '']).map(m); p.app = [...new Set((p.app || []).map(m))]; if (p.mine[0] && p.mine[0] === p.mine[1]) p.mine[1] = ''; p.appInfo = (p.appInfo || []).filter(x => !mem.includes(x.id)); });
     } }
-  state.customDur = state.customDur || {}; state.customBudget = state.customBudget || {};
+  state.customDur = state.customDur || {}; state.customBudget = state.customBudget || {}; state.customWeekly = state.customWeekly || {}; state.customKMins = state.customKMins || {};
+  { const mg = state.cats.find(c => c.id === 'manga'); if (mg && mg.kind === 'pc') { mg.kind = 'min'; delete mg.pcMin; } }
   state.offDays = state.offDays || {}; state.ai = Object.assign({ day: {}, week: {}, month: {}, year: {} }, state.ai || {}); state.aiSkip = state.aiSkip || {};
   state.prio = state.prio || {}; state.lastQ = state.lastQ || {}; state.wish = state.wish || [];
   state.budget = Object.assign({ wdN: 120, wdM: 60, weN: 240, weM: 120 }, state.budget || {});
@@ -303,7 +304,7 @@ function monthSel(v, fn) {
 function monthStats(ym) {
   const { eff } = getEffectiveTargets(ym, state); let t = 0, d = 0, all = true;
   for (const c of state.cats) { const n = cnt(ym, c.id); t += eff[c.id]; d += Math.min(n, eff[c.id]); if (n < eff[c.id]) all = false; }
-  return { pct: t ? Math.round(d / t * 100) : 0, all: all && t > 0, eff };
+  return { pct: t ? Math.round(d / t * 100) : 0, all: all && t > 0 && !wkAnyRed(ym), eff };
 }
 function loadInfo(ym) {
   const g = getEffectiveTargets(ym, state), cfg = getMonthConfig(ym, state), B = getBudget(ym), [y, m] = ym.split('-').map(Number); let need = 0, cap = 0;
@@ -359,7 +360,7 @@ function vGoals() {
     <b>🏆 Gesamtbelohnung (alles geschafft)</b><div style="height:6px"></div>${ri('total', 'Große Belohnung')}
     ${goalMode(ym) === 'full' ? '<button class="btn btn-sec" onclick="resetMonth()">Auf Plan zurücksetzen</button>' : ''}</div>
     ${wishCard()}
-    ${fokusCard()}
+    ${weekGoalsCard()}${fokusCard()}
     ${aiSettingsCard()}
     <div class="card"><b>🧩 Kategorien</b><div style="font-size:.74rem;color:var(--muted);margin:4px 0 8px">Neue Kategorien starten im Folgemonat, archivierte laufen bis Monatsende. Alte Einträge bleiben erhalten.</div>
     ${state.cats.filter(c => !c.to || c.to >= cur).map(c => `<div class="row" style="margin-bottom:6px"><span>${c.icon} ${esc(c.name)}${c.from > cur ? ' <span class="badge b-warn">ab ' + lbl(c.from) + '</span>' : ''}${c.to ? ' <span class="badge b-warn">endet ' + lbl(c.to) + '</span>' : ''}</span>${c.to ? `<button class="btn btn-sec" style="width:110px" onclick="unarch('${c.id}')">Behalten</button>` : `<button class="btn btn-sec" style="width:110px" onclick="archCat('${c.id}')">Archivieren</button>`}</div>`).join('')}
@@ -452,8 +453,8 @@ function logPts(l) {
   return (l.m || 0) / PTS_MIN * (isPrio(l.date.slice(0, 7), c) ? 2 : 1);
 }
 const ptsOn = ds => state.logs.reduce((s, l) => l.date === ds ? s + logPts(l) : s, 0) + (state.weights[ds] ? 2 : 0);
-const monthPts = ym => state.logs.reduce((s, l) => l.date.startsWith(ym) ? s + logPts(l) : s, 0) + Object.keys(state.weights).filter(d => d.startsWith(ym)).length * 2;
-const totalPts = () => state.logs.reduce((s, l) => s + logPts(l), 0) + Object.keys(state.weights).length * 2;
+const monthPts = ym => state.logs.reduce((s, l) => l.date.startsWith(ym) ? s + logPts(l) : s, 0) + Object.keys(state.weights).filter(d => d.startsWith(ym)).length * 2 + wkPtsMonth(ym);
+const totalPts = () => state.logs.reduce((s, l) => s + logPts(l), 0) + Object.keys(state.weights).length * 2 + wkPtsTotal();
 
 /* ---- Sprüche, Toast, Konfetti ---- */
 const themeOf = c => !c ? 'general' : c.id.startsWith('w_') ? 'write' : ({ bike: 'bike', row: 'row', dumb: 'dumb', band: 'band', corr: 'corr', book: 'book', manga: 'manga', movie: 'movie', clean: 'clean' })[c.id] || 'general';
@@ -626,7 +627,7 @@ function writeStats() {
 /* ---- Heute ---- */
 function vToday() {
   const a = activeDate(), { eff } = getEffectiveTargets(a.ym, state), cfg = getMonthConfig(a.ym, state);
-  let h = reportBanner() + backupCard() + planRemind() + aiCard() + adjCard() + remindCard() + planCard(a) + motivHtml(a) + rankCard() + coachHtml(a) + `<div class="card"><div class="row" style="margin:0"><b>⚖️ Gewicht (kg)</b><span style="width:42%"><input type="number" step="0.1" inputmode="decimal" placeholder="z. B. 102.4" value="${state.weights[a.ds] || ''}" onchange="setW(this.value)"></span></div></div><div class="grid">`;
+  let h = reportBanner() + backupCard() + planRemind() + aiCard() + adjCard() + remindCard() + planCard(a) + motivHtml(a) + weekCard(a) + rankCard() + coachHtml(a) + `<div class="card"><div class="row" style="margin:0"><b>⚖️ Gewicht (kg)</b><span style="width:42%"><input type="number" step="0.1" inputmode="decimal" placeholder="z. B. 102.4" value="${state.weights[a.ds] || ''}" onchange="setW(this.value)"></span></div></div><div class="grid">`;
   for (const c of CATS) {
     if (c.group) { h += kraftCard(a); continue; }
     const n = cnt(a.ym, c.id), t = eff[c.id], tl = state.logs.filter(l => l.date === a.ds && l.cat === c.id), mins = tl.reduce((s, l) => s + (l.m || 0), 0);
@@ -973,7 +974,7 @@ function weekData(ws) {
   const wl = state.logs.filter(l => l.date >= ws && l.date <= days[6]), wmin = wl.reduce((s, l) => s + (((state.cats.find(c => c.id === l.cat) || {}).wtime) ? l.m || 0 : 0), 0), words = wl.reduce((s, l) => s + (l.w || 0), 0);
   const pr = state.prio[ym] ? [...state.prio[ym].mine, ...state.prio[ym].app].filter(Boolean).map(id => (state.cats.find(c => c.id === id) || {}).name).filter(Boolean) : [];
   return lines([`Woche ab Montag ${ws}`, 'Tage: ' + days.map(d => `${d.slice(8)}.${d.slice(5, 7)} ${dayLabel(d).replace(/[^\wäöüÄÖÜß. ]/g, '').trim()} ${minsOn(d)} Min.${dayHit(d) ? ' ✓' : ''}`).join(' | '),
-    'Diese Woche je Kategorie: ' + per.join('; '), `Schreiben/Korrektur: ${(wmin / 60).toFixed(1)} Std., ${words} Wörter`, `Prios: ${pr.join(', ') || 'keine'}`,
+    'Diese Woche je Kategorie: ' + per.join('; '), wkLine(ws), `Schreiben/Korrektur: ${(wmin / 60).toFixed(1)} Std., ${words} Wörter`, `Prios: ${pr.join(', ') || 'keine'}`,
     `Punkte der Woche: ${Math.round(days.reduce((s, d) => s + ptsOn(d), 0))} · Serie aktuell: ${streaks().cur} · Rang: ${lvName(levelOf(totalPts()))}`,
     `Monatsstand (${lbl(ym)}): ` + act.filter(c => g.eff[c.id] > 0).map(c => `${c.name} ${fmt(cnt(ym, c.id))}/${g.eff[c.id]}`).join('; '),
     cf.sendWeight && lastWeight() ? `Letztes Gewicht: ${lastWeight()} kg (Ziel ${g.targetWeight})` : '']);
@@ -1193,7 +1194,7 @@ const kraftMembers = c => c.members.map(id => state.cats.find(x => x.id === id))
 function kraftParts(ym) {
   const k = state.cats.find(c => c.group); if (!k) return null;
   const g = getEffectiveTargets(ym, state), cfg = getMonthConfig(ym, state), T = g.eff[k.id], f = cfg.t[k.id] ? T / cfg.t[k.id] : 1;
-  return { k, T, parts: kraftMembers(k).map(m => ({ c: m, min: Math.floor(k.mins[m.id] * f + 1e-9), nom: k.mins[m.id], done: state.logs.filter(l => l.cat === m.id && l.date.startsWith(ym)).reduce((s, l) => s + (l.m || 0), 0) / 10 })) };
+  return { k, T, parts: kraftMembers(k).map(m => ({ c: m, min: ((state.customKMins || {})[ym] || {})[m.id] ?? Math.floor(k.mins[m.id] * f + 1e-9), nom: k.mins[m.id], done: state.logs.filter(l => l.cat === m.id && l.date.startsWith(ym)).reduce((s, l) => s + (l.m || 0), 0) / 10 })) };
 }
 function planEntries(ym, cfg, g) {
   const out = [];
@@ -1249,7 +1250,7 @@ function fokus(c, ym, today) {
   if (open <= 0 && !need.length) return { lvl: 'done', tempo: 0, open: 0, Rel };
   if (open <= 0) open = 0;
   let lvl, score = 100;
-  if (imp || (ym < cur.ym)) lvl = 'x'; else { score = fkScore(tempo, au); lvl = fkStage(fkIdx(score, fkCol())); }
+  if (imp || (ym < cur.ym)) lvl = 'x'; else { score = fkScore(tempo, au); if (ym === cur.ym && today === cur.ds) { const we = wkEntries(ym).find(e => e.id === c.id), wsc = we ? wkScore(we, today) : null; if (wsc != null) score = Math.max(score, wsc); } lvl = fkStage(fkIdx(score, fkCol())); }
   return { lvl, tempo, au, score, open, Rel, need };
 }
 const fkColor = c => FKC[fokus(c).lvl] || 'transparent';
@@ -1364,7 +1365,7 @@ async function adjAI() {
 }
 function kraftDurRow(ym) {
   const k = state.cats.find(c => c.group); if (!k) return ''; const cfg = getMonthConfig(ym, state), dis = goalMode(ym) === 'locked' ? 'disabled' : '', kp = kraftParts(ym);
-  return `<div style="font-size:.74rem;color:var(--muted);margin:2px 0 6px">Minimum je Teil: ${kp.parts.map(p => `${esc(p.c.name)} ${p.min}`).join(' · ')} Punkte (1 Punkt = 10 Min.)</div>
+  return `<div style="font-size:.74rem;color:var(--muted);margin:2px 0 4px">Mindestpunkte je Teil im Monat (1 Punkt = 10 Min.)</div>${kp.parts.map(p => `<div class="row" style="margin-bottom:4px"><span>${p.c.icon} ${esc(p.c.name)}</span><span style="display:flex;gap:6px;align-items:center;width:46%"><input type="number" min="0" ${dis} value="${p.min}" onchange="setKMin('${p.c.id}',this.value)"><span style="font-size:.72rem;color:var(--muted);white-space:nowrap">Pkt. = ${p.min * 10} Min.</span></span></div>`).join('')}${kp.parts.reduce((q, p) => q + p.min, 0) > kp.T ? `<div style="font-size:.74rem;color:var(--bad);margin-bottom:4px">⚠️ Die Minima (${kp.parts.reduce((q, p) => q + p.min, 0)}) sind größer als das Ziel (${kp.T}).</div>` : ''}
     <div style="font-size:.74rem;color:var(--muted);margin-bottom:4px">Standard-Minuten je Eintrag</div>${kraftMembers(k).map(m => `<div class="row" style="margin-bottom:4px"><span>${m.icon} ${esc(m.name)}</span><span style="width:30%"><input type="number" list="durs" ${dis} value="${cfg.d[m.id]}" onchange="setD('${m.id}',this.value)"></span></div>`).join('')}<div style="height:8px"></div>`;
 }
 
@@ -1428,6 +1429,106 @@ function weightYearChart() {
   if (avg.length > 1) s += `<polyline fill="none" stroke="var(--primary)" stroke-width="2" stroke-linejoin="round" points="${avg.map(p => `${X(p.x)},${Y(p.y)}`).join(' ')}"/>`;
   s += avg.map(p => `<circle cx="${X(p.x)}" cy="${Y(p.y)}" r="2.5" fill="var(--primary)"><title>${p.l}: ${p.y} kg</title></circle>`).join('');
   return s + `</svg><div style="font-size:.72rem;color:var(--muted)"><span style="color:var(--text)">━</span> Jahresplan &nbsp; <span style="color:#ef4444">━</span> angepasstes Ziel &nbsp; <span style="color:var(--primary)">━</span> Gewicht (Wochenschnitt, ${N} Wochen)</div>`;
+}
+
+
+/* ===== Update 11: Wochenminimum (Mo-So), Karten, Punkte ===== */
+const WK_START = '2026-12-07', WK_EFFECT = '2027-01';
+const WK_DEF = { bike: 4, row: 1, kraft: 2, write: 180, book: 2, manga: 2, movie: 1, clean: 2, zero: 2, kcal: 3 };
+const WK_WRITE = ['w_short', 'w_day', 'w_we', 'corr'];
+function wkEntries(ym) {
+  const out = [];
+  if (state.cats.some(c => WK_WRITE.includes(c.id) && active(c, ym))) out.push({ id: 'write', name: 'Schreiben (Summe)', icon: '✍️', kind: 'mins' });
+  for (const c of state.cats) { if (!active(c, ym) || c.grp || WK_WRITE.includes(c.id)) continue; out.push({ id: c.id, name: c.name, icon: c.icon, kind: c.group ? 'group' : c.kind, c }); }
+  return out;
+}
+const wkMin = (ym, id) => { const v = (state.customWeekly || {})[ym] && state.customWeekly[ym][id]; return v !== undefined ? v : (WK_DEF[id] || 0); };
+function wkCount(e, from, to, ym) {
+  const L = state.logs.filter(l => l.date >= from && l.date <= to);
+  if (e.id === 'write') return L.reduce((s, l) => s + (WK_WRITE.includes(l.cat) ? (l.m || 0) : 0), 0);
+  if (e.kind === 'group') return L.reduce((s, l) => s + (e.c.members.includes(l.cat) ? (l.m || 0) : 0), 0) / 10;
+  const X = L.filter(l => l.cat === e.id);
+  if (e.kind === 'pc') return X.length;
+  const d = getMonthConfig(ym, state).d[e.id] || 30; return X.reduce((s, l) => s + (l.m || 0), 0) / d;
+}
+const wkUsable = ws => Array.from({ length: 7 }, (_, k) => addDays(ws, k)).filter(d => !isSick(d) && !isOff(d));
+function wkInfo(ws, e) {
+  const ym = ws.slice(0, 7), min = wkMin(ym, e.id), we = addDays(ws, 6), us = wkUsable(ws).length;
+  const n = Math.round(wkCount(e, ws, we, ym) * 100) / 100;
+  return { ws, ym, min, n, usable: us, waived: !(min > 0) || us < 3, ended: we < getBerlinDate().ds, met: n >= min - 1e-9 };
+}
+function wkMisses(ym, e) {
+  const out = []; if (ym < '2026-12') return out;
+  for (let ds = ym + '-01'; ds.startsWith(ym); ds = addDays(ds, 1)) { if (weekStart(ds) !== ds || ds < WK_START) continue; const i = wkInfo(ds, e); if (i.ended && !i.waived && !i.met) out.push(ds); }
+  return out;
+}
+const wkRed = (ym, id) => { if (ym < WK_EFFECT) return false; const e = wkEntries(ym).find(x => x.id === id); return !!e && wkMisses(ym, e).length >= 2; };
+const wkRedFor = (ym, k) => ym >= WK_EFFECT && (wkRed(ym, k) || (WK_WRITE.includes(k) && wkRed(ym, 'write')));
+const wkAnyRed = ym => ym >= WK_EFFECT && wkEntries(ym).some(e => wkMisses(ym, e).length >= 2);
+function wkPtsMonth(ym) {
+  if (ym < '2026-12') return 0; let p = 0; const ents = wkEntries(ym);
+  for (let ds = ym + '-01'; ds.startsWith(ym); ds = addDays(ds, 1)) {
+    if (weekStart(ds) !== ds || ds < WK_START) continue; let ap = 0, met = 0;
+    for (const e of ents) { const i = wkInfo(ds, e); if (!i.ended || i.waived) continue; ap++; if (i.met) met++; }
+    p += met * 5 + (ap > 0 && met === ap ? 10 : 0);
+  }
+  if (ym >= WK_EFFECT) p -= 20 * ents.filter(e => wkMisses(ym, e).length >= 2).length;
+  return p;
+}
+const wkPtsTotal = () => { const cur = getBerlinDate().ym; return allMonths().filter(k => k <= cur).reduce((s, k) => s + wkPtsMonth(k), 0); };
+function wkDayCap(e, ds, ym) {
+  const f = k => DMAX[k].m * (DMAX[k].f || 1);
+  if (e.id === 'write') return (isWE(ds) ? f('w_we') : f('w_day')) + DMAX.w_short.m + DMAX.corr.m;
+  if (e.kind === 'group') return DMAX.kraft.u;
+  return maxUnits(e.c, ds, e.kind === 'pc' ? (e.c.pcMin || 1) : (getMonthConfig(ym, state).d[e.id] || 30));
+}
+function wkScore(e, today) {
+  const ws = weekStart(today); if (ws < WK_START) return null; const ym = ws.slice(0, 7), i = wkInfo(ws, e); if (i.waived) return null;
+  const open = Math.max(0, i.min - i.n); if (open <= 0) return 0;
+  const rem = []; for (let k = 0; k < 7; k++) { const d = addDays(ws, k); if (d >= today && !isSick(d) && !isOff(d)) rem.push(d); }
+  if (!rem.length) return 99;
+  const tN = wkCount(e, today, today, ym), cap = rem.reduce((q, d) => q + (d === today ? Math.max(0, wkDayCap(e, d, ym) - tN) : wkDayCap(e, d, ym)), 0);
+  const au = cap > 1e-9 ? open / cap : 99; /* nur Auslastung: Wochenminima sind grobkörnig, Tempo wäre unfair */
+  return Math.min(99, fkPts(au, FK_AU));
+}
+const wkTxt = (e, i, ym) => e.id === 'write' ? `${Math.round(i.n)}/${i.min} Min.` : `${fmt(Math.round(i.n * 10) / 10)}/${fmt(i.min)}${e.kind === 'group' ? ' Pkt.' : e.kind === 'min' ? ' à ' + (getMonthConfig(ym, state).d[e.id] || 30) + ' Min.' : '×'}`;
+function weekCard(a) {
+  if (a.ds < WK_START) return `<div class="card"><b>📅 Wochenwertung</b><div style="font-size:.8rem;color:var(--muted);margin-top:4px">Startet am Montag, 7. Dezember. Dann gilt für jede Kategorie ein Mindestwert pro Kalenderwoche (Mo–So).</div></div>`;
+  const ws = weekStart(a.ds), ym = ws.slice(0, 7), ents = wkEntries(ym).filter(e => wkMin(ym, e.id) > 0), eff = ym >= WK_EFFECT, us = wkUsable(ws).length, f = d => d.slice(8) + '.' + d.slice(5, 7) + '.';
+  if (!ents.length) return '';
+  const rows = ents.map(e => {
+    const i = wkInfo(ws, e), ms = wkMisses(ym, e), card = ms.length >= 2 ? '🟥' : ms.length === 1 ? '🟨' : '';
+    let st; if (i.waived) st = '➖'; else if (i.met) st = '✅'; else { const sc = wkScore(e, a.ds); st = FK[fkStage(fkIdx(sc == null ? 0 : sc, fkCol()))]; }
+    return `<div class="row" style="margin:3px 0;font-size:.85rem"><span>${st} ${e.icon} ${esc(e.name)}</span><span>${wkTxt(e, i, ym)} ${card}</span></div>`;
+  }).join('');
+  return `<div class="card"><b>📅 Diese Woche (${f(ws)}–${f(addDays(ws, 6))})</b>${rows}
+    <div style="font-size:.72rem;color:var(--muted);margin-top:6px">${us < 3 ? 'Diese Woche hat weniger als 3 nutzbare Tage – kein Wochenminimum. ' : ''}🟨 = 1× verfehlt, 🟥 = 2× verfehlt (diesen Monat). ${eff ? 'Rot: Monatsziel der Kategorie verfehlt, Belohnung gesperrt.' : 'Im Dezember nur Anzeige, ohne Folgen. Ab Januar zählt es.'}</div></div>`;
+}
+const weekIdsOf = ym => { const out = []; for (let ds = ym + '-01'; ds.startsWith(ym); ds = addDays(ds, 1)) if (weekStart(ds) === ds && ds >= WK_START) out.push(ds); return out; };
+function setWkMin(id, v) {
+  const ym = selMonth, mode = goalMode(ym); if (mode === 'locked') return; const n = parseFloat(String(v).replace(',', '.')); if (!(n >= 0)) { render(); return; }
+  if (mode === 'up' && n < wkMin(ym, id)) return blocked();
+  state.customWeekly = state.customWeekly || {}; state.customWeekly[ym] = state.customWeekly[ym] || {}; state.customWeekly[ym][id] = n; save();
+}
+function weekGoalsCard() {
+  const ym = selMonth; if (ym < '2026-12') return ''; const dis = goalMode(ym) === 'locked' ? 'disabled' : '', cfg = getMonthConfig(ym, state), g = getEffectiveTargets(ym, state), nw = weekIdsOf(ym).length;
+  const rows = wkEntries(ym).map(e => {
+    const v = wkMin(ym, e.id), unit = e.id === 'write' ? 'Min.' : e.kind === 'group' ? 'Pkt.' : e.kind === 'min' ? `× à ${cfg.d[e.id] || 30} Min.` : '×';
+    const tgt = e.id === 'write' ? WK_WRITE.reduce((s, k) => s + (g.eff[k] || 0) * (cfg.d[k] || 0), 0) : (g.eff[e.id] || 0), over = v * nw > tgt + 1e-9 && v > 0;
+    return `<div class="row" style="margin-bottom:4px"><span>${e.icon} ${esc(e.name)}${over ? ' <span title="Wochenminimum × Wochen ist größer als das Monatsziel">⚠️</span>' : ''}</span><span style="display:flex;gap:6px;align-items:center;width:46%"><input type="number" step="${e.id === 'write' ? 30 : 1}" min="0" ${dis} value="${v}" onchange="setWkMin('${e.id}',this.value)"><span style="font-size:.72rem;color:var(--muted);white-space:nowrap">${unit}</span></span></div>`;
+  }).join('');
+  return `<div class="card"><b>📅 Wochenminimum</b><div style="font-size:.74rem;color:var(--muted);margin:4px 0 8px">Mindestens so viel pro Kalenderwoche (Mo–So). 0 = kein Minimum. 1× verfehlt = 🟨, 2× = 🟥 (Monatsziel verfehlt, Belohnung gesperrt; ab Januar 2027, im Dezember nur Anzeige). ⚠️ = Minimum × ${nw} Wochen ist mehr als das Monatsziel.</div>${rows}</div>`;
+}
+function setKMin(id, v) {
+  const ym = selMonth, mode = goalMode(ym); if (mode === 'locked') return; const n = parseInt(v); if (!(n >= 0)) { render(); return; }
+  const kp = kraftParts(ym), cur = kp.parts.find(p => p.c.id === id); if (mode === 'up' && cur && n < cur.min) return blocked();
+  state.customKMins = state.customKMins || {}; state.customKMins[ym] = state.customKMins[ym] || {}; state.customKMins[ym][id] = n; save();
+}
+function wkLine(ws) {
+  const ym = ws.slice(0, 7); if (ws < WK_START) return '';
+  const p = wkEntries(ym).filter(e => wkMin(ym, e.id) > 0).map(e => { const i = wkInfo(ws, e); return i.waived ? '' : `${e.name} ${wkTxt(e, i, ym)} ${i.met ? '✓' : '✗'}`; }).filter(Boolean);
+  const k = wkEntries(ym).map(e => ({ n: e.name, m: wkMisses(ym, e).length })).filter(x => x.m > 0).map(x => `${x.n}: ${x.m >= 2 ? 'Rote' : 'Gelbe'} Karte`);
+  return `Wochenminima: ${p.join('; ') || '–'}${k.length ? ' · Karten ' + ym + ': ' + k.join(', ') : ''}`;
 }
 
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist();

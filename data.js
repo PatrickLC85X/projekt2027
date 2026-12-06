@@ -21,7 +21,7 @@ const DUR = {
   bike:[30,30,30,30,30,30,60,45,45,45,60,60,60], row:[10,10,10,20,20,20,20,20,30,30,30,30,30],
   dumb:[10,10,10,10,15,20,25,30,30,30,30,30,30], band:[10,10,10,10,15,20,25,30,30,30,30,30,30],
   w_short:[15,20,30,30,30,30,30,30,30,30,30,30,30], w_day:[60,60,60,60,60,60,90,120,120,120,120,120,120],
-  w_we:[180,180,180,240,300,360,360,360,360,360,360,360,360], book:Array(13).fill(10), clean:Array(13).fill(20), heather:Array(13).fill(20), kraft:Array(13).fill(10)
+  w_we:[180,180,180,240,300,360,360,360,360,360,360,360,360], book:Array(13).fill(10), manga:Array(13).fill(10), clean:Array(13).fill(20), heather:Array(13).fill(20), kraft:Array(13).fill(10)
 };
 const DEFCATS = [
   { id:'bike', name:'Fahrrad / Spazieren', icon:'🚴', kind:'min' }, { id:'row', name:'Rudern', icon:'🚣', kind:'min' },
@@ -33,7 +33,7 @@ const DEFCATS = [
   { id:'w_we', name:'Schreiben (WE)', icon:'📖', kind:'min', write:true, wtime:true },
   { id:'corr', name:'Korrektur', icon:'🔍', kind:'min', wtime:true, defCount:4, defMin:30, from:'2026-12' },
   { id:'book', name:'Buch lesen', icon:'📚', kind:'min' },
-  { id:'manga', name:'Manga lesen', icon:'💬', kind:'pc', pcMin:10 },
+  { id:'manga', name:'Manga lesen', icon:'💬', kind:'min' },
   { id:'movie', name:'Film Sammlung', icon:'🎬', kind:'pc', pcMin:0 },
   { id:'clean', name:'Aufräumen', icon:'💿', kind:'min' },
   { id:'zero', name:'0 €-Tag', icon:'💸', kind:'pc', pcMin:0, day:true, from:'2026-12' },
